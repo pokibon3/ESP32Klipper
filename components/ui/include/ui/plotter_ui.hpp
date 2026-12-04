@@ -107,6 +107,8 @@ public:
     void update();
     void show_tab(Tab t);
     void refresh_files();
+    // Files tab folder ("" = top; a double tap on a folder opens it)
+    void open_dir(const std::string &dir);
     void refresh_macros();
     // Dialogs (also used by the host screenshot tool)
     void confirm_print(const std::string &filename);
@@ -126,7 +128,15 @@ private:
     _lv_timer_t *timer_ = nullptr;
     uint32_t last_seq_ = 0, last_error_seq_ = 0;
     bool first_update_ = true;
-    std::vector<std::string> files_, macros_;
+    std::vector<std::string> macros_;
+    struct FileEntry {
+        std::string name, path; // shown name, path from the top
+        bool dir = false;
+    };
+    std::vector<FileEntry> files_;
+    std::string cur_dir_; // "" or "a/b/"
+    int last_tap_ = -1;   // folder double tap
+    uint32_t last_tap_ms_ = 0;
     std::string pending_file_;
     std::function<void()> dialog_action_;
     uint32_t ticks_ = 0;
@@ -139,6 +149,7 @@ private:
     void build_header(_lv_obj_t *scr);
     void build_status(_lv_obj_t *tab);
     void build_files(_lv_obj_t *tab);
+    void file_tapped(int index); // -1 = ".."
     void build_move(_lv_obj_t *tab);
     void build_macros(_lv_obj_t *tab);
     void build_system(_lv_obj_t *tab);

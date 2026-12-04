@@ -4,6 +4,7 @@
 
 #include "ui/plotter_ui.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -479,6 +480,9 @@ void
 PlotterUi::build_files(lv_obj_t *tab)
 {
     w_->file_count = lv_label_create(tab);
+    lv_obj_set_width(w_->file_count,
+                     LV_HOR_RES - 2 * L->pad - L->small_btn_w - 8);
+    lv_label_set_long_mode(w_->file_count, LV_LABEL_LONG_DOT);
     lv_obj_align(w_->file_count, LV_ALIGN_TOP_LEFT, 0,
                  (L->small_btn_h - lv_font_get_line_height(L->font)) / 2);
     lv_label_set_text(w_->file_count, "");
@@ -505,33 +509,106 @@ PlotterUi::build_files(lv_obj_t *tab)
 void
 PlotterUi::refresh_files()
 {
+    // The backend lists every file with its path; show the current
+    // folder's files and its subfolders (folders first)
     auto list = backend_.list_files();
-    files_.clear();
-    lv_obj_clean(w_->file_list);
+    std::vector<FileEntry> dirs, files;
+    std::vector<size_t> sizes;
     for (auto &f : list) {
-        files_.push_back(f.first);
-        std::string text = f.first + "  (" + fmt_size(f.second) + ")";
-        lv_obj_t *b = lv_list_add_btn(w_->file_list, LV_SYMBOL_FILE,
-                                      text.c_str());
+        const std::string &p = f.first;
+        if (p.compare(0, cur_dir_.size(), cur_dir_) != 0)
+            continue;
+        std::string rest = p.substr(cur_dir_.size());
+        size_t slash = rest.find('/');
+        if (slash == std::string::npos) {
+            files.push_back({rest, p, false});
+            sizes.push_back(f.second);
+            continue;
+        }
+        std::string d = rest.substr(0, slash);
+        bool seen = false;
+        for (auto &e : dirs)
+            seen = seen || e.name == d;
+        if (!seen)
+            dirs.push_back({d, cur_dir_ + d + "/", true});
+    }
+    std::sort(dirs.begin(), dirs.end(),
+              [](const FileEntry &a, const FileEntry &b) {
+                  return a.name < b.name;
+              });
+    files_ = dirs;
+    files_.insert(files_.end(), files.begin(), files.end());
+    last_tap_ = -1;
+
+    lv_obj_clean(w_->file_list);
+    auto add = [this](const char *icon, const std::string &text, int index) {
+        lv_obj_t *b = lv_list_add_btn(w_->file_list, icon, text.c_str());
         lv_obj_t *lbl = lv_obj_get_child(b, 1);
         if (lbl)
             lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
-        lv_obj_set_user_data(b, (void *)(intptr_t)(files_.size() - 1));
+        lv_obj_set_user_data(b, (void *)(intptr_t)index);
         lv_obj_add_event_cb(
             b,
             [](lv_event_t *e) {
                 auto *self = (PlotterUi *)lv_event_get_user_data(e);
-                size_t i = (size_t)(intptr_t)lv_obj_get_user_data(
+                int i = (int)(intptr_t)lv_obj_get_user_data(
                     lv_event_get_current_target(e));
-                if (i < self->files_.size())
-                    self->confirm_print(self->files_[i]);
+                self->file_tapped(i);
             },
             LV_EVENT_CLICKED, this);
+    };
+    if (!cur_dir_.empty())
+        add(LV_SYMBOL_UP, "..", -1);
+    for (size_t i = 0; i < files_.size(); i++) {
+        const FileEntry &f = files_[i];
+        if (f.dir)
+            add(LV_SYMBOL_DIRECTORY, f.name, (int)i);
+        else
+            add(LV_SYMBOL_FILE,
+                f.name + "  (" + fmt_size(sizes[i - dirs.size()]) + ")",
+                (int)i);
     }
     char buf[48];
-    snprintf(buf, sizeof(buf), "%u file%s", (unsigned)list.size(),
-             list.size() == 1 ? "" : "s");
-    set_text(w_->file_count, buf);
+    snprintf(buf, sizeof(buf), "%u file%s", (unsigned)files.size(),
+             files.size() == 1 ? "" : "s");
+    std::string title = buf;
+    if (!cur_dir_.empty())
+        title = "/" + cur_dir_.substr(0, cur_dir_.size() - 1) + "  " + title;
+    set_text(w_->file_count, title.c_str());
+}
+
+void
+PlotterUi::file_tapped(int i)
+{
+    if (i < 0) { // ".."
+        size_t p = cur_dir_.rfind('/', cur_dir_.size() - 2);
+        open_dir(p == std::string::npos ? "" : cur_dir_.substr(0, p + 1));
+        return;
+    }
+    if (i >= (int)files_.size())
+        return;
+    if (!files_[i].dir) {
+        confirm_print(files_[i].path);
+        return;
+    }
+    // Folders open on a double tap
+    uint32_t now = lv_tick_get();
+    if (last_tap_ == i && now - last_tap_ms_ < 500) {
+        open_dir(files_[i].path);
+        return;
+    }
+    last_tap_ = i;
+    last_tap_ms_ = now;
+}
+
+void
+PlotterUi::open_dir(const std::string &dir)
+{
+    cur_dir_ = dir;
+    if (!cur_dir_.empty() && cur_dir_.back() != '/')
+        cur_dir_ += '/';
+    refresh_files();
+    lv_obj_scroll_to_y(w_->file_list, 0, LV_ANIM_OFF);
 }
 
 void

@@ -116,6 +116,8 @@ public:
     std::vector<std::pair<std::string, size_t>> list_files() override {
         return {{"card_opt.gcode", 184320},
                 {"flowers/rose_a4.gcode", 1572864},
+                {"flowers/tulip.gcode", 402112},
+                {"flowers/old/daisy.gcode", 96256},
                 {"test_square.gcode", 812}};
     }
     void run_gcode(const std::string &script) override {
@@ -246,6 +248,10 @@ main(int argc, char **argv)
     ui.show_tab(kl::PlotterUi::TAB_FILES);
     render();
     write_png(out + "/5_files.png");
+    ui.open_dir("flowers");
+    render();
+    write_png(out + "/5b_files_folder.png");
+    ui.open_dir("");
 
     // Move tab
     ui.show_tab(kl::PlotterUi::TAB_MOVE);
