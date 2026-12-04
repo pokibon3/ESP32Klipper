@@ -2,38 +2,51 @@
 
 > **開発中です。** まだ SKR Pico の実機では一度も動かしておらず、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。実機のプロッタを動かす用途にはまだ使わないでください。
 
-Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。CYD（ESP32-2432S028R）または M5Stack CoreS3 が printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
+Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
 
 開発の経緯と試験結果は [docs/development.md](docs/development.md)、設計は [docs/design.md](docs/design.md) にあります。
 
 ## 機能
 
-### CYD と CoreS3 の違い
+### ボードごとの違い
 
-| | CYD（ESP32-2432S028R） | M5Stack CoreS3 |
-| --- | --- | --- |
-| CPU・メモリ | ESP32、PSRAM なし | ESP32-S3、PSRAM 8MB |
-| タッチ画面の UI | あり | あり（同じ UI） |
-| WiFi・Mainsail・Moonraker 互換 API | **なし** | あり |
-| 画面の System → WiFi | なし | あり（接続先の選択、アクセスポイントモード） |
-| microSD（printer.cfg と G-code） | あり | あり |
-| カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージの printer.cfg と G-code（Mainsail から書き換え可） |
-| G-code を入れる方法 | microSD カード | microSD カード、Mainsail からのアップロード |
-| ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） |
-| MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） |
-| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 |
+| | CYD（ESP32-2432S028R） | M5Stack CoreS3 | Guition JC3248W535 | M5Stack AtomS3R |
+| --- | --- | --- | --- | --- |
+| CPU・メモリ | ESP32、PSRAM なし、Flash 4MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 8MB |
+| 本体の画面 | 2.8" 320×240 タッチ | 2.0" 320×240 タッチ | 3.5" 480×320 タッチ | 0.85" 128×128、ボタン 1 個（タッチなし） |
+| 本体での操作 | タッチ画面の UI | タッチ画面の UI | タッチ画面の UI（大きい画面用の配置） | 状態の表示とボタン（下の表） |
+| WiFi・Mainsail・Moonraker 互換 API | **なし** | あり | あり | あり |
+| 本体での WiFi の設定 | なし | System → WiFi | System → WiFi | なし（設定用アクセスポイントか `/wifi`） |
+| microSD（printer.cfg と G-code） | あり | あり | あり | **なし** |
+| カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージだけ（Mainsail から書き換え可） |
+| ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 |
+| MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） |
+| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、仮想 MCU で印刷 |
 
-### 画面（両方）
+### タッチ画面（CYD、CoreS3、JC3248W535）
 
-320×240 のタッチ画面に 5 つのタブがあります。
+5 つのタブがあります。JC3248W535 は 480×320 の画面に合わせて、文字とボタンを大きくした配置になります。
 
 - **Status**：状態、ファイル名、進み具合、残り時間。印刷中は速度の増減（M220）、一時停止・再開、中止。終わった後は Reprint で同じファイルをもう一度印刷
-- **Files**：ファイルを選んで印刷
+- **Files**：ファイルを選んで印刷。フォルダはダブルタップで開く（一番上の `..` で戻る）
 - **Move**：XY の移動（移動量を選ぶ）、原点復帰、ペンの上げ下げ、モータ OFF
 - **Macros**：`[gcode_macro]` を実行（`_` で始まるものと PAUSE / RESUME / CANCEL_PRINT は出さない）
-- **System**：状態、メモリ、IP アドレス、E-stop（M112）、Restart（MCU と本体を再起動）。CoreS3 は WiFi の設定も
+- **System**：状態、メモリ、IP アドレス、E-stop（M112）、Restart（MCU と本体を再起動）。ESP32-S3 のボードは WiFi の設定も
 
-### Mainsail（CoreS3）
+### AtomS3R の画面とボタン
+
+画面には状態、IP アドレス（設定用アクセスポイントのときはその名前とパスワード）、ファイル名、進み具合、位置を出します。待機中はスタックちゃん（m5stack-avatar）風の顔を出し、まばたきと呼吸をします。ボタンを押している間は口が開き、画面下のバーが伸びます。
+
+| 状態 | 押す | 長押し（1.5 秒） |
+| --- | --- | --- |
+| 印刷中 | 一時停止 | 中止 |
+| 一時停止中 | 再開 | 中止 |
+| 待機中 | 状態を 10 秒表示 | ボタン用のファイル（既定 `card_opt.gcode`）を印刷 |
+| シャットダウン | — | 再起動（`FIRMWARE_RESTART`） |
+
+ボタン用のファイルは menuconfig の `Plotter → File printed by holding the button`、長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
+
+### Mainsail（ESP32-S3 のボード）
 
 `http://<IP>/` で Mainsail が開きます。Moonraker は使わず、本体が Moonraker 互換 API（WebSocket と HTTP）を出します。ファイルのアップロード・印刷・一時停止・中止、コンソール、printer.cfg の編集、ジョブ履歴、Mainsail の設定の保存が使えます。温度・Web カメラ・更新管理などペンプロッタに要らない API は空の結果を返します。
 
@@ -82,7 +95,7 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 
 - ESP-IDF v5.4.2（`. ~/esp/esp-idf-v5.4.2/export.sh`）
 - Klipper 本家のソース：`git clone --depth 1 https://github.com/Klipper3d/klipper.git third_party/klipper`
-- CoreS3 のみ：Mainsail のリリース zip を `build/mainsail` に展開しておく
+- ESP32-S3 のボードのみ：Mainsail のリリース zip を `build/mainsail` に展開しておく
 
 ### ビルドと書き込み
 
@@ -98,6 +111,19 @@ idf.py -B ../../build/plotter_s3 set-target esp32s3
 idf.py -B ../../build/plotter_s3 menuconfig       # Plotter → WiFi SSID / password（後から画面でも設定できる）
 PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_s3 -p /dev/cu.usbmodemXXXX flash
 
+# JC3248W535（ボードの設定 sdkconfig.jc3248 を足す。ストレージの作り方は CoreS3 と同じ）
+cd apps/plotter
+idf.py -B ../../build/plotter_jc3248 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jc3248" set-target esp32s3
+idf.py -B ../../build/plotter_jc3248 menuconfig   # WiFi
+PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_jc3248 -p /dev/cu.usbmodemXXXX flash
+
+# AtomS3R（Flash 8MB 用）。ボタンで印刷するファイルは --gcode で入れるか、後で Mainsail からアップロードする
+python3 tools/make_plotter_fs.py --config <printer.cfg> --gcode <card_opt.gcode>
+cd apps/plotter
+idf.py -B ../../build/plotter_atoms3r -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r" set-target esp32s3
+idf.py -B ../../build/plotter_atoms3r menuconfig  # WiFi、ボタンのファイル
+PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_atoms3r -p /dev/cu.usbmodemXXXX flash
+
 # CYD
 python3 tools/make_plotter_fs.py --no-www --config <printer.cfg> --out build/plotter_fs_cyd
 cd apps/plotter
@@ -105,7 +131,15 @@ idf.py -B ../../build/plotter_cyd set-target esp32
 PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_cyd -p /dev/cu.usbserial-XXXX flash
 ```
 
-menuconfig の `Plotter` で主に設定するもの：WiFi（CoreS3）、MCU のポート（空なら printer.cfg の `[mcu] serial`）、起動時に自動で印刷するファイル。CYD の画面の種類（ILI9341 / ST7789）・向き・タッチの補正は `CYD board` で設定します。
+`PLOTTER_FLASH_FS` は `set-target`（初回の構成）のときに読まれます。ビルド用のフォルダを作った後で付ける場合は `PLOTTER_FLASH_FS=1 idf.py -B <フォルダ> reconfigure` をしてから書き込みます。
+
+menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボード）、MCU のポート（空なら printer.cfg の `[mcu] serial`）、起動時に自動で印刷するファイル、AtomS3R のボタンで印刷するファイル。ボードごとの設定は次のメニューにあります。
+
+| メニュー | 内容 |
+| --- | --- |
+| `CYD board (ESP32-2432S028R)` | 画面の種類（ILI9341 / ST7789）、向き、タッチの補正 |
+| `Guition JC3248W535 board` | 画面の向き（90° / 270°）、色の反転 |
+| `M5Stack AtomS3R board` | 画面の種類（自動 / ST7735S / GC9107。製造時期で違い、自動は ID で見分ける）、上下反転、明るさ、長押しの時間 |
 
 ### printer.cfg
 
@@ -118,23 +152,23 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（CoreS3）、MCU �
 | カードの一番上の `printer.cfg` | 内蔵の printer.cfg の代わりに使う |
 | `/gcodes`（無ければ一番上） | 印刷する G-code |
 
-カードが無ければ内蔵ストレージを使います。CoreS3 では Mainsail からのアップロードと設定の編集もカードに入ります。
+カードが無ければ内蔵ストレージを使います。CoreS3 と JC3248W535 では Mainsail からのアップロードと設定の編集もカードに入ります。AtomS3R にはカードが無いので、いつも内蔵ストレージ（約 4.9MB）を使います。
 
-### WiFi の設定（CoreS3）
+### WiFi の設定（ESP32-S3 のボード）
 
 接続先は本体に保存されます。保存した接続先が無ければ menuconfig の値を使います。
 
 | 方法 | 手順 |
 | --- | --- |
-| 画面 | System → WiFi → 一覧から選び、画面のキーボードでパスワードを入力 |
-| 設定用アクセスポイント | WiFi につながらないと `ESP32Klipper-XXXX` が出る。スマホでつなぎ `http://192.168.4.1/` を開いて選ぶ |
+| 画面（CoreS3、JC3248W535） | System → WiFi → 一覧から選び、画面のキーボードでパスワードを入力 |
+| 設定用アクセスポイント | WiFi につながらないと `ESP32Klipper-XXXX` が出る。スマホでつなぎ `http://192.168.4.1/` を開いて選ぶ（AtomS3R は名前とパスワードを画面に出す） |
 | ブラウザ（接続中） | `http://<IP>/wifi` |
 
 設定用アクセスポイントは、保存した WiFi が無いとき、起動時に 20 秒つながらないとき、動作中に 10 回続けて失敗したときに出ます。保存した WiFi につながると 1 分後に閉じます。
 
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
-- 切り替え：System → WiFi の **AP mode**（戻すときは **Use WiFi**）、または `/wifi` ページの「Use as access point」。再起動しても保たれる
+- 切り替え：System → WiFi の **AP mode**（戻すときは **Use WiFi**）、または `/wifi` ページの「Use as access point」（AtomS3R はこちらだけ）。再起動しても保たれる
 - パスワード：本体ごとに 8 文字を自動で作り、WiFi 画面と System タブに表示（menuconfig の `Setup access point password` で固定もできる）
 - 同時に 2 台までつなげる
 - スマホが「インターネットなし」で離れる場合は「このまま接続」を選ぶ
@@ -152,14 +186,14 @@ Klipper 本家の MCU コードを Mac 上で動かす「仮想 MCU」を相手�
    PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_s3_sim -p /dev/cu.usbmodemXXXX flash
    cd ../..
    ```
-   CYD は `build/plotter_cyd_sim`、`set-target esp32` で同じようにします。
+   CYD は `build/plotter_cyd_sim`、`set-target esp32` で同じようにします。JC3248W535 と AtomS3R はボードの設定の後に足します（例：`SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r;sdkconfig.sim"`）。
 3. 中継を起動する（本体をリセットしてからつなぐ）
    ```sh
    python3 tools/sim_bridge.py /dev/cu.usbmodemXXXX --log build/plotter_s3_result.txt --timeout 7200 --trace build/sim_trace.bin
    ```
    - `--timeout` 秒で終わる（既定 600 秒）。`--trace` は描いた内容の記録
    - 本体が再起動すると（画面の Restart も）中継は終わるので、起動し直す
-   - 起動時のログは `--log` のファイルに入る。つながった後のログは `http://<IP>/server/files/klippy.log`（CoreS3）
+   - 起動時のログは `--log` のファイルに入る。つながった後のログは `http://<IP>/server/files/klippy.log`（ESP32-S3 のボード）
 4. 使う：Mainsail（`http://<IP>/`）や画面から印刷する。curl でも送れる
    ```sh
    curl -F "file=@examples/square.gcode" http://<IP>/server/files/upload
@@ -185,15 +219,15 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 
 | パス | 内容 |
 | --- | --- |
-| `apps/plotter/` | プロッタのファーム（CYD・CoreS3） |
+| `apps/plotter/` | プロッタのファーム（全ボード） |
 | `components/klippy/` | printer.cfg、G-code、キネマティクス、TMC2209、原点復帰、マクロ、SD 実行 |
 | `components/klippy_lite/` | `toolhead.py` と `motion_queuing.py` の C++ 移植 |
 | `components/chelper/` | 本家の chelper（C）を ESP-IDF と Mac でビルドする層 |
 | `components/mcu_link/` | MCU との通信（本家の `serialqueue.c` + C++ 移植） |
 | `components/moonraker/` | Moonraker 互換 API |
-| `components/ui/` | タッチ画面の UI（LVGL 8.4） |
-| `components/cyd_board/`、`components/cores3_board/` | 各ボードの画面・タッチ・SD |
-| `config/` | printer.cfg の例 |
+| `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
+| `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
+| `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `examples/` | G-code の例 |
 | `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成 |
 | `host/` | 同じコードの Mac 版（試験用） |

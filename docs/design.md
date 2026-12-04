@@ -1,6 +1,6 @@
 # CYD Klipper互換ホスト 全体設計書
 
-2026-11-12 作成、2026-11-13 更新。開発の経緯と試験結果は [development.md](development.md)、使い方は [README](../README.md)。
+2026-11-12 作成、2026-12-04 更新。開発の経緯と試験結果は [development.md](development.md)、使い方は [README](../README.md)。
 
 **開発中**：SKR Pico の実機ではまだ動かしておらず、仮想 MCU 相手の試験のみ。設計・設定項目・API は変わる。ソースは [github.com/pokibon3/ESP32Klipper](https://github.com/pokibon3/ESP32Klipper)（GPLv3）。
 
@@ -24,7 +24,8 @@ CYD（ESP32-2432S028R）または M5Stack CoreS3 を Raspberry Pi＋Klippy の�
 
 **前提**
 
-- 対象ボードは CYD（ESP32、PSRAM なし、Flash 4MB）と M5Stack CoreS3（ESP32-S3、PSRAM 8MB、Flash 16MB）の 2 種。同じソースから両方をビルドし、機能とメモリ設計は制約の厳しい CYD に合わせる
+- 対象ボードは CYD（ESP32、PSRAM なし、Flash 4MB）と M5Stack CoreS3（ESP32-S3、PSRAM 8MB、Flash 16MB）の 2 種で始めた。同じソースから両方をビルドし、機能とメモリ設計は制約の厳しい CYD に合わせる
+- 2026-12-04 に ESP32-S3 のボードを 2 種追加した。Guition JC3248W535（3.5" 480×320 タッチ、PSRAM 8MB、Flash 16MB）と M5Stack AtomS3R（0.85" 128×128、ボタン 1 個、PSRAM 8MB、Flash 8MB）。どちらも CoreS3 と同じく WiFi と Mainsail を使う（第 2 章）
 - 開発環境は ESP-IDF（FreeRTOS）。描画は LVGL を想定
 - Klipper の `klippy/chelper` の C コードを流用するため、本プロジェクトは GPLv3 の OSS として公開する
 
@@ -135,6 +136,20 @@ CYD はロットにより配線が違う（バックライトや USB-C 版の表
 両ボードとも SKR Pico とは UART で接続し、USB Host 接続は採用しない。
 
 CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料で要確認。
+
+**追加したボード（2026-12-04）**
+
+| 項目 | Guition JC3248W535 | M5Stack AtomS3R |
+| --- | --- | --- |
+| SoC・メモリ | ESP32-S3 N16R8（PSRAM 8MB オクタル、Flash 16MB） | ESP32-S3-PICO-1-N8R8（PSRAM 8MB オクタル、Flash 8MB） |
+| 表示 | 3.5" AXS15231B 320×480（QSPI、SPI2：CS 45、CLK 47、D0〜D3 21/48/40/39、バックライト GPIO1）。横置き 480×320 で使う | 0.85" 128×128（SPI2：SCLK 15、MOSI 21、CS 14、DC 42、RST 48）。表示 IC は製造時期により GC9107 か ST7735S で、起動時に ID を読んで見分ける |
+| 入力 | AXS15231B 内蔵のタッチ（I2C：SDA 4、SCL 8、0x3B） | ボタン 1 個（GPIO41、押すと Low） |
+| バックライト | GPIO1 | LP5562 LED ドライバ（内部 I2C：SDA 45、SCL 0、0x30） |
+| SD | microSD（SPI3：CS 10、MOSI 11、SCK 12、MISO 13） | なし（内蔵ストレージだけ） |
+| ビルド設定 | `sdkconfig.jc3248` | `sdkconfig.atoms3r`（`partitions_8mb.csv`） |
+| ピン・初期化の出典 | kiwiSDR クライアント（同じボード） | M5GFX（board atoms3r） |
+
+どちらも SKR Pico とは UART で接続し、ピンは printer.cfg の `[mcu] serial` で指定する。実際の配線（使う端子）は SKR Pico の入手後に決める。
 
 ## 3. ソフトウェアアーキテクチャ
 
@@ -748,6 +763,33 @@ Status タブの左下のボタンは、印刷中は Pause、一時停止中は 
 - 画面転送の待ちで CPU を回さないよう、転送完了の割り込みまで UI タスクを休ませる
 - 実機なしで画面の配置を確かめるため、Mac で各画面を PNG に出すツール（`host/ui_screens`）を作った
 
+**JC3248W535（480×320、2026-12-04）**
+
+同じ 5 タブの UI を、配置の定数（文字・ボタン・余白の大きさ）を切り替えて大きい画面に合わせた（`Layout` の kSmall / kLarge）。画面の大きさは起動時に表示から受け取り、320×240 のボードは今までどおり。`host/ui_screens` は大きさを引数で受け取り（例：`480x320`）、両方の配置を PNG で確かめられる。
+
+- AXS15231B は部分書き換えと MADCTL による回転を確実に受け付けないので、LVGL は PSRAM 上の 1 画面分（480×320、RGB565、300KB）に描く direct mode にし、更新のたびに全画面をパネルの縦向きの順に回しながら送る
+- 送信は 16 行ずつの DMA バッファ 2 面で、1 画面を送り終えるまで CS を保持する（途中で CS が上がると続きの位置がずれる）
+- 画面の向き・色・タッチ位置は実機で確認済み（回転 90°、色の反転なしが正しい）
+
+Files タブはフォルダを一覧に出し、ダブルタップで開くようにした（一番上の `..` で戻る）。全ボード共通。
+
+**AtomS3R（128×128 とボタン、2026-12-04）**
+
+タッチがなく画面も小さいので、タブの UI は使わず、状態表示専用の画面（`MiniUi`）を作った。操作は Mainsail で行い、本体のボタンは手元で要る操作だけにする。
+
+| 状態 | 押す | 長押し（既定 1.5 秒） |
+| --- | --- | --- |
+| 印刷中 | 一時停止 | 中止 |
+| 一時停止中 | 再開 | 中止 |
+| 待機中 | 状態を 10 秒表示 | `PLOTTER_BUTTON_FILE`（既定 `card_opt.gcode`）を印刷 |
+| シャットダウン | — | `FIRMWARE_RESTART` |
+
+- 画面は状態、IP アドレス（設定用アクセスポイントのときはその名前とパスワード）、ファイル名、進み具合、位置。長い行は横に流す。操作の結果は 3 秒間表示する
+- 長押しの間は画面下にバーを伸ばし、離せば何もしない。押すと長押しを時間で分けるので、誤って中止しにくい
+- 待機中はスタックちゃん（m5stack-avatar）の既定の顔を出す。320×240 用の座標（目は半径 8 で (90, 93) と (230, 96)、口は中心 (163, 148)、閉じて 90×4、開いて 50×60）を画面の幅に合わせて 0.4 倍し、さらに 1.1 倍した 0.44 倍で、画面の中心に置く。口は見た目に合わせて 2px 下げた。まばたき（閉じ 0.3〜0.5 秒、開き 2.5〜4.4 秒）と呼吸（3.3 秒周期）で動かし、ボタンを押している間は口を開く
+- ボタンは UI タスクの中で 20ms ごとに読む。LVGL の描画バッファは 32 行分（1 面 8KB）
+- 128×128 の各画面も `host/ui_screens`（`128x128`）で PNG にできる
+
 ## 10. ストレージ・メモリ予算
 
 CYD の RAM はほぼ余裕がなく、本設計で最大の制約になる。下表は設計時の見積もりで、マイルストーンごとに実測（`heap_caps_get_free_size`、タスクのスタック残量）で置き換える。
@@ -799,12 +841,14 @@ M1 で運動系を実測した結果、当初の見積もり（33KB）の約 3 �
 
 **Flash パーティション**
 
-| 領域 | CYD（4MB） | CoreS3（16MB） |
-| --- | --- | --- |
-| nvs | 24KB | 24KB |
-| otadata | 8KB | 8KB |
-| ota\_0 / ota\_1 | 各 1.9MB | 各 3MB |
-| www（LittleFS、Mainsail） | なし（SD を使う） | 9MB |
+設計時は OTA 用に 2 面と LittleFS を考えていたが、実装はアプリ 1 面と FAT のストレージ（`/data`：Mainsail、printer.cfg、G-code、Moonraker のデータベース）にした。
+
+| 領域 | CYD（4MB） | CoreS3・JC3248W535（16MB） | AtomS3R（8MB） |
+| --- | --- | --- | --- |
+| nvs | 24KB | 24KB | 24KB |
+| phy\_init | 4KB | 4KB | 4KB |
+| factory（アプリ） | 1.75MB | 3MB | 3MB |
+| storage（FAT、`/data`） | 2.2MB（Mainsail なし） | 12.9MB | 4.9MB |
 
 **SD カードの配置**
 
@@ -863,7 +907,7 @@ CYD と同じ配置（一番上の `printer.cfg`、`/gcodes` か一番上の G-c
 
 単体のペンプロッタとして使えるようになるのは M4、Mainsail 対応は M5。各段階は完了条件を満たしてから次へ進む。日程は未定。
 
-**進捗（2026-11-13）**
+**進捗（2026-11-13、ボードの追加は 2026-12-04）**
 
 M1〜M3 を完了し、M4 も実 SD カードの読み込みと画面の実機確認を残して完了した。M5 は CoreS3 で Mainsail から印刷できるところまで動いた。M1 は性能の見通しを先に立てるため、ステップ計算の性能測定を先に行い、MCU 接続（フレーム層、identify、クロック同期）は M2 にまとめて実装した。
 
@@ -874,6 +918,12 @@ M1〜M3 を完了し、M4 も実 SD カードの読み込みと画面の実機�
 | M3 CoreXY | 完了 | printer.cfg から構築し 300mm/s の正方形 5 周で両モータが原点に戻る。TMC2209 のレジスタが本家の計算と一致。ステップ生成の最悪負荷 73%、最低空きヒープ 142KB（WiFi・UI なし） |
 | M4 ペンプロッタとして完成 | ほぼ完了 | 仮想 MCU 相手に、既存機の printer.cfg で原点復帰（センサレス）、Jinja2 マクロ、card\_opt.gcode 全行（1 行平均 7.5ms、先読み切れ 0）、SD 実行（30% で一時停止 → 再開 → 完了、2 回目を中止）が合格。ローカル UI を表示したままでも合格（先読み切れ 0、klippy の処理時間 +6%）。残り：実 SD カード（microSD 未入手）、画面の向き・色・タッチの実機確認 |
 | M5 Moonraker / Mainsail | CoreS3 で動作 | CoreS3（仮想 MCU）で Mainsail 配信、WebSocket API、印刷の開始が動作。再起動 6 回、API 確認の失敗 0、1 分に 11 回の連続印刷で停止なし（第 8 章）。CYD は WiFi なし（画面と microSD のみ）と決定。WiFi の設定（画面・設定用アクセスポイント）と microSD にも対応。残り：ブラウザでの画面操作の確認、設定用アクセスポイントの確認、待ち時間処理の修正後の CYD 実機での再試験 |
+| ボードの追加 | 完了（仮想 MCU） | JC3248W535：画面・タッチ・microSD・Mainsail が動き、仮想 MCU で card\_opt.gcode の印刷と一時停止を確認。AtomS3R：画面（GC9107）、ボタン、Mainsail が動き、ボタンの長押しで card\_opt.gcode を印刷。起動後の内蔵 RAM の空きは約 118KB |
+
+ボードの追加と同時に直したこと（2026-12-04）：
+
+- ESP の FAT は既存のファイルへの名前変更（上書き）ができず、Mainsail から printer.cfg を上書きしても古い内容が残った。保存時に古いファイルを消してから名前を変えるようにした
+- Fraxinus0pen の printer.cfg（`config/fraxinus0pen_penplotter.cfg`）の PAUSE / RESUME が中身のないマクロで、一時停止が効かなかった。`BASE_PAUSE` / `BASE_RESUME` を呼ぶようにした
 
 *（図「開発マイルストーン：M0〜M6、各段階の完了条件」は省略）*
 
@@ -914,5 +964,6 @@ SKR Pico が手元にないため、M2・M3 は「仮想 MCU」で検証した�
 - [ ] 公開先のリポジトリ名と公開開始時期
 - [ ] CYD の機能範囲（A：画面と SD のみ、B：WiFi 使用中は画面を簡略化）。M5 は CoreS3 で先に作り、CYD はその後に決める（2026-11-12 決定）
 - [ ] 画面の向き・色・タッチ位置の実機確認（UI デモで 10 分）
+- [ ] JC3248W535 と AtomS3R で SKR Pico とつなぐ UART の端子とピン
 
 決定済みの項目（機構、原点復帰、ペン昇降、基準バージョン、公開、USB Host）は第 1 章の決定事項に移した。
