@@ -1,0 +1,9 @@
+# Guition JC3248W535 (ESP32-S3 N16R8: 16 MB flash, 8 MB octal PSRAM,
+# 3.5" 480x320 AXS15231B QSPI touch screen, microSD):
+#   idf.py -B ../../build/plotter_jc3248 \
+#     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.jc3248" \
+#     set-target esp32s3 build
+# With the simulated MCU on the USB port, add sdkconfig.sim at the end.
+CONFIG_PLOTTER_BOARD_JC3248=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y

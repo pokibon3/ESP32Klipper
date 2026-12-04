@@ -1,0 +1,22 @@
+menu "Guition JC3248W535 board"
+    config JC3248_LCD_PCLK_MHZ
+        int "Display QSPI clock (MHz)"
+        default 40
+    choice JC3248_ROTATION
+        prompt "Screen orientation (landscape)"
+        default JC3248_ROTATION_90
+        help
+            Which long edge is at the bottom.  Change it if the picture is
+            upside down (the touch follows).
+        config JC3248_ROTATION_90
+            bool "90 degrees (as the kiwiSDR client)"
+        config JC3248_ROTATION_270
+            bool "270 degrees (turned over)"
+    endchoice
+    config JC3248_LCD_INVERT
+        bool "Invert display colors"
+        default n
+    config JC3248_TOUCH_SHOW
+        bool "Show a dot where the screen is touched (check)"
+        default n
+endmenu

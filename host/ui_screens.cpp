@@ -1,7 +1,9 @@
 // Renders the local UI (components/ui) in a few printer states to PNG
 // files, to check the layout without the board.
 //
-//   ./build/host/ui_screens build/ui_screens
+//   ./build/host/ui_screens build/ui_screens [480x320]
+//
+// Default size 320x240 (CYD, CoreS3); 480x320 is the JC3248W535.
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -37,9 +39,10 @@ lv_port_tick_ms(void)
 
 namespace {
 
-constexpr int W = 320, H = 240;
-lv_color_t framebuf[W * H];
-lv_color_t drawbuf[W * H];
+constexpr int MAX_W = 480, MAX_H = 320;
+int W = 320, H = 240;
+lv_color_t framebuf[MAX_W * MAX_H];
+lv_color_t drawbuf[MAX_W * MAX_H];
 
 void
 flush_cb(lv_disp_drv_t *drv, const lv_area_t *a, lv_color_t *px)
@@ -165,6 +168,11 @@ int
 main(int argc, char **argv)
 {
     std::string out = argc > 1 ? argv[1] : "build/ui_screens";
+    if (argc > 2 && (sscanf(argv[2], "%dx%d", &W, &H) != 2 || W > MAX_W
+                     || H > MAX_H || W < 1 || H < 1)) {
+        fprintf(stderr, "size: WxH, up to %dx%d\n", MAX_W, MAX_H);
+        return 1;
+    }
     lv_init();
     static lv_disp_draw_buf_t buf;
     lv_disp_draw_buf_init(&buf, drawbuf, nullptr, W * H);

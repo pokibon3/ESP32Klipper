@@ -40,25 +40,44 @@ menu "Plotter"
             MOSI 23, CS 5).  Without a card, the files of the internal
             storage (/data/gcodes) are used.  printer.cfg in the card's
             root replaces the internal one.
+    choice PLOTTER_S3_BOARD
+        prompt "ESP32-S3 board"
+        depends on IDF_TARGET_ESP32S3
+        default PLOTTER_BOARD_CORES3
+        config PLOTTER_BOARD_CORES3
+            bool "M5Stack CoreS3 (320x240)"
+        config PLOTTER_BOARD_JC3248
+            bool "Guition JC3248W535 (3.5 inch 480x320, octal PSRAM)"
+            help
+                The board of the kiwiSDR client.  Build with
+                sdkconfig.jc3248 (octal PSRAM): see that file.
+    endchoice
     config PLOTTER_CORES3_SCREEN
         bool "CoreS3 touch screen"
-        depends on IDF_TARGET_ESP32S3
+        depends on PLOTTER_BOARD_CORES3
         default y
         help
             The same screen as on the CYD (Status / Files / Move) next to
             Mainsail.
     config PLOTTER_CORES3_SD
         bool "CoreS3 microSD card"
-        depends on IDF_TARGET_ESP32S3
+        depends on PLOTTER_BOARD_CORES3
         default y
         help
             G-code files from the card (/gcodes, or the root) and
             printer.cfg from its root, like on the CYD; Mainsail uploads
             and edits go to the card.  Without a card, the internal
             storage.  The card shares SPI2 with the display.
+    config PLOTTER_JC3248_SD
+        bool "JC3248W535 microSD card"
+        depends on PLOTTER_BOARD_JC3248
+        default y
+        help
+            Like the CoreS3 card (SPI3: CS 10, MOSI 11, SCK 12, MISO 13).
+            The touch screen is always on with this board.
     config PLOTTER_SD_MHZ
         int "microSD SPI clock (MHz)"
-        depends on PLOTTER_CYD || PLOTTER_CORES3_SD
+        depends on PLOTTER_CYD || PLOTTER_CORES3_SD || PLOTTER_JC3248_SD
         default 20
     config PLOTTER_MCU_PORT
         string "MCU serial port (empty = [mcu] serial of printer.cfg)"

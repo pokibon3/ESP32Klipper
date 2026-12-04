@@ -6,6 +6,8 @@
 //   - CYD (PLOTTER_CYD): touch screen + G-code files on the microSD card
 //   - CoreS3 microSD (PLOTTER_CORES3_SD): G-code files and printer.cfg on
 //     the card, like the CYD (Mainsail uploads go there too)
+//   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
+//     screen and its microSD card (PLOTTER_JC3248_SD)
 //     (no WiFi: not enough RAM next to the plotter without PSRAM)
 //
 // Startup: storage (/data, microSD) -> WiFi -> printer.cfg -> UI / HTTP
@@ -49,6 +51,9 @@
 #if CONFIG_PLOTTER_CYD
 #include "cyd_board/cyd_display.hpp"
 namespace board = cyd;
+#elif CONFIG_PLOTTER_BOARD_JC3248
+#include "jc3248_board/jc3248_display.hpp"
+namespace board = jc3248;
 #elif CONFIG_PLOTTER_CORES3_SCREEN
 #include "cores3_board/cores3_display.hpp"
 namespace board = cores3;
@@ -56,10 +61,11 @@ namespace board = cores3;
 #if CONFIG_PLOTTER_CORES3_SD
 #include "cores3_board/cores3_display.hpp"
 #endif
-#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD
+#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD || CONFIG_PLOTTER_JC3248_SD
 #define PLOTTER_SD 1
 #endif
-#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN
+#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN \
+    || CONFIG_PLOTTER_BOARD_JC3248
 #define PLOTTER_SCREEN 1
 #include "ui/plotter_ui.hpp"
 #endif
@@ -124,6 +130,13 @@ static bool
 mount_sd()
 {
     return cores3::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
+}
+#elif CONFIG_PLOTTER_JC3248_SD
+// microSD card on SPI3 (jc3248_board)
+static bool
+mount_sd()
+{
+    return jc3248::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
 }
 #elif CONFIG_PLOTTER_CYD
 // microSD card on SPI3 (CYD: SCK 18, MISO 19, MOSI 23, CS 5)
@@ -236,6 +249,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         char buf[96];
 #if CONFIG_PLOTTER_CYD
         l.push_back("Board: CYD (ESP32), screen + microSD");
+#elif CONFIG_PLOTTER_BOARD_JC3248
+        l.push_back("Board: JC3248W535 (ESP32-S3)");
 #else
         l.push_back("Board: " CONFIG_IDF_TARGET);
 #endif

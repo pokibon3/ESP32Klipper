@@ -15,13 +15,75 @@ namespace kl {
 
 namespace {
 
-constexpr int kHeaderH = 28;
 constexpr uint32_t kUpdateMs = 500; // status refresh
-constexpr int kTabBarH = 40;
 
 const lv_font_t *const kFontSmall = &lv_font_montserrat_14;
 const lv_font_t *const kFontMid = &lv_font_montserrat_20;
 const lv_font_t *const kFontBig = &lv_font_montserrat_28;
+
+// Sizes and positions for one screen size (chosen by create() from the
+// display's resolution).  Positions are inside a tab (after its padding).
+struct Layout {
+    const lv_font_t *font;       // text (theme font)
+    const lv_font_t *font_small; // header, secondary text
+    const lv_font_t *font_title; // file name
+    const lv_font_t *font_tabs;  // tab bar
+    const lv_font_t *font_info;  // System tab lines
+    int header_h, tabbar_h, pad;
+    int btn_h;            // big buttons (Pause / Cancel, E-stop, ...)
+    int btn_w2;           // two of them in a row
+    int btn_w3;           // three of them in a row
+    // Status tab
+    int bar_y, bar_h, bar_right; // bar width = tab width - bar_right
+    int percent_y;
+    int times_y, times_y_idle; // with / without a job
+    int msg_y, msg_y_shutdown;
+    int speed_y, speed_h, speed_btn_w;
+    // Files tab
+    int list_y, small_btn_w, small_btn_h;
+    // Move tab
+    int jog, col_w, step_h, step_y, pen_y, motors_y;
+    // WiFi pages, dialogs
+    int page_btn_h, close_w, scan_w, ap_w, cancel_w;
+    int wifi_status_y, wifi_list_y, pw_y, pw_h, kb_top;
+    int dialog_w, dialog_btn_h;
+};
+
+// 320x240 (CYD, CoreS3)
+const Layout kSmall = {
+    kFontSmall, kFontSmall, kFontMid, kFontSmall, kFontSmall,
+    28, 40, 6,
+    44, 146, 96,
+    38, 16, 92,
+    30,
+    64, 34,
+    86, 34,
+    84, 30, 56,
+    34, 44, 28,
+    160, 136, 38, 18, 66, 112,
+    32, 48, 80, 92, 84,
+    38, 78, 36, 38, 80,
+    280, 48,
+};
+
+// 480x320 (JC3248W535): larger text and touch targets
+const Layout kLarge = {
+    kFontMid, kFontSmall, kFontBig, kFontMid, kFontSmall,
+    34, 60, 8,
+    54, 220, 146,
+    46, 22, 110,
+    38,
+    80, 44,
+    112, 44,
+    108, 42, 84,
+    48, 64, 40,
+    210, 236, 48, 26, 86, 146,
+    44, 64, 110, 136, 110,
+    54, 104, 54, 48, 110,
+    380, 56,
+};
+
+const Layout *L = &kSmall;
 
 void
 set_text(lv_obj_t *label, const char *text)
@@ -214,14 +276,29 @@ PlotterUi::~PlotterUi()
 void
 PlotterUi::create()
 {
+    lv_disp_t *disp = lv_disp_get_default();
+    L = lv_disp_get_hor_res(disp) >= 480 && lv_disp_get_ver_res(disp) >= 320
+            ? &kLarge
+            : &kSmall;
+    if (L->font != LV_FONT_DEFAULT) {
+        // Same theme as the default one, with the bigger text font
+        lv_theme_t *th = lv_theme_default_init(
+            disp, lv_palette_main(LV_PALETTE_BLUE),
+            lv_palette_main(LV_PALETTE_RED), LV_THEME_DEFAULT_DARK, L->font);
+        lv_disp_set_theme(disp, th);
+        // The screen and layers exist already (made with the old font)
+        lv_obj_set_style_text_font(lv_scr_act(), L->font, 0);
+        lv_obj_set_style_text_font(lv_layer_top(), L->font, 0);
+        lv_obj_set_style_text_font(lv_layer_sys(), L->font, 0);
+    }
     lv_obj_t *scr = lv_scr_act();
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     build_header(scr);
 
-    lv_obj_t *tv = lv_tabview_create(scr, LV_DIR_BOTTOM, kTabBarH);
+    lv_obj_t *tv = lv_tabview_create(scr, LV_DIR_BOTTOM, L->tabbar_h);
     w_->tabview = tv;
-    lv_obj_set_size(tv, LV_HOR_RES, LV_VER_RES - kHeaderH);
-    lv_obj_set_pos(tv, 0, kHeaderH);
+    lv_obj_set_size(tv, LV_HOR_RES, LV_VER_RES - L->header_h);
+    lv_obj_set_pos(tv, 0, L->header_h);
     // Tabs change by the tab bar only (no swiping while jogging)
     lv_obj_clear_flag(lv_tabview_get_content(tv), LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *t_status = lv_tabview_add_tab(tv, LV_SYMBOL_HOME "\nStatus");
@@ -230,11 +307,11 @@ PlotterUi::create()
     lv_obj_t *t_macros = lv_tabview_add_tab(tv, LV_SYMBOL_LIST "\nMacros");
     lv_obj_t *t_system = lv_tabview_add_tab(tv, LV_SYMBOL_SETTINGS "\nSystem");
     for (lv_obj_t *t : {t_status, t_files, t_move, t_macros, t_system}) {
-        lv_obj_set_style_pad_all(t, 6, 0);
+        lv_obj_set_style_pad_all(t, L->pad, 0);
         lv_obj_clear_flag(t, LV_OBJ_FLAG_SCROLLABLE);
     }
     lv_obj_t *btns = lv_tabview_get_tab_btns(tv);
-    lv_obj_set_style_text_font(btns, kFontSmall, 0);
+    lv_obj_set_style_text_font(btns, L->font_tabs, 0);
     lv_obj_add_event_cb(
         tv,
         [](lv_event_t *e) {
@@ -258,7 +335,7 @@ PlotterUi::create()
     w_->toast = toast;
     lv_obj_set_width(toast, LV_HOR_RES - 16);
     lv_obj_set_height(toast, LV_SIZE_CONTENT);
-    lv_obj_align(toast, LV_ALIGN_BOTTOM_MID, 0, -kTabBarH - 6);
+    lv_obj_align(toast, LV_ALIGN_BOTTOM_MID, 0, -L->tabbar_h - 6);
     lv_obj_set_style_bg_color(toast, lv_palette_darken(LV_PALETTE_RED, 2), 0);
     lv_obj_set_style_border_width(toast, 0, 0);
     lv_obj_set_style_pad_all(toast, 8, 0);
@@ -281,7 +358,7 @@ void
 PlotterUi::build_header(lv_obj_t *scr)
 {
     lv_obj_t *h = plain_container(scr);
-    lv_obj_set_size(h, LV_HOR_RES, kHeaderH);
+    lv_obj_set_size(h, LV_HOR_RES, L->header_h);
     lv_obj_set_style_bg_color(h, lv_color_hex(0x202428), 0);
     lv_obj_set_style_bg_opa(h, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_hor(h, 8, 0);
@@ -294,12 +371,12 @@ PlotterUi::build_header(lv_obj_t *scr)
     lv_obj_align(w_->state_dot, LV_ALIGN_LEFT_MID, 0, 0);
 
     w_->state = lv_label_create(h);
-    lv_obj_set_style_text_font(w_->state, kFontSmall, 0);
+    lv_obj_set_style_text_font(w_->state, L->font, 0);
     lv_obj_align(w_->state, LV_ALIGN_LEFT_MID, 16, 0);
     lv_label_set_text(w_->state, "");
 
     w_->pos = lv_label_create(h);
-    lv_obj_set_style_text_font(w_->pos, kFontSmall, 0);
+    lv_obj_set_style_text_font(w_->pos, L->font, 0);
     lv_obj_align(w_->pos, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_label_set_text(w_->pos, "");
 }
@@ -310,43 +387,44 @@ PlotterUi::build_status(lv_obj_t *tab)
     w_->file = lv_label_create(tab);
     lv_obj_set_width(w_->file, lv_pct(100));
     lv_label_set_long_mode(w_->file, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_font(w_->file, kFontMid, 0);
+    lv_obj_set_style_text_font(w_->file, L->font_title, 0);
     lv_obj_align(w_->file, LV_ALIGN_TOP_LEFT, 0, 0);
 
     w_->bar = lv_bar_create(tab);
-    lv_obj_set_size(w_->bar, 218, 16);
+    lv_obj_set_size(w_->bar, LV_HOR_RES - 2 * L->pad - L->bar_right, L->bar_h);
     lv_bar_set_range(w_->bar, 0, 1000);
-    lv_obj_align(w_->bar, LV_ALIGN_TOP_LEFT, 0, 38);
+    lv_obj_align(w_->bar, LV_ALIGN_TOP_LEFT, 0, L->bar_y);
 
     w_->percent = lv_label_create(tab);
     lv_obj_set_style_text_font(w_->percent, kFontBig, 0);
-    lv_obj_align(w_->percent, LV_ALIGN_TOP_RIGHT, 0, 30);
+    lv_obj_align(w_->percent, LV_ALIGN_TOP_RIGHT, 0, L->percent_y);
     lv_label_set_text(w_->percent, "");
 
     w_->times = lv_label_create(tab);
     lv_obj_set_style_text_color(w_->times, lv_palette_lighten(LV_PALETTE_GREY, 2),
                                 0);
-    lv_obj_align(w_->times, LV_ALIGN_TOP_LEFT, 0, 64);
+    lv_obj_align(w_->times, LV_ALIGN_TOP_LEFT, 0, L->times_y);
     lv_label_set_text(w_->times, "");
 
     w_->message = lv_label_create(tab);
     lv_obj_set_width(w_->message, lv_pct(100));
     lv_label_set_long_mode(w_->message, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(w_->message, lv_palette_main(LV_PALETTE_RED), 0);
-    lv_obj_align(w_->message, LV_ALIGN_TOP_LEFT, 0, 38);
+    lv_obj_align(w_->message, LV_ALIGN_TOP_LEFT, 0, L->msg_y);
     lv_label_set_text(w_->message, "");
 
     // Speed factor (M220) while printing: KlipperScreen's "fine tune"
     lv_obj_t *row = plain_container(tab);
     w_->speed_row = row;
-    lv_obj_set_size(row, lv_pct(100), 30);
-    lv_obj_align(row, LV_ALIGN_TOP_LEFT, 0, 84);
+    lv_obj_set_size(row, lv_pct(100), L->speed_h);
+    lv_obj_align(row, LV_ALIGN_TOP_LEFT, 0, L->speed_y);
     w_->speed = lv_label_create(row);
     lv_obj_align(w_->speed, LV_ALIGN_LEFT_MID, 0, 0);
     lv_label_set_text(w_->speed, "");
     lv_obj_t *slower = make_button(row, LV_SYMBOL_MINUS,
-                                   lv_palette_main(LV_PALETTE_BLUE_GREY), 56, 30);
-    lv_obj_align(slower, LV_ALIGN_RIGHT_MID, -62, 0);
+                                   lv_palette_main(LV_PALETTE_BLUE_GREY),
+                                   L->speed_btn_w, L->speed_h);
+    lv_obj_align(slower, LV_ALIGN_RIGHT_MID, -L->speed_btn_w - 6, 0);
     lv_obj_add_event_cb(
         slower,
         [](lv_event_t *e) {
@@ -355,7 +433,8 @@ PlotterUi::build_status(lv_obj_t *tab)
         },
         LV_EVENT_CLICKED, this);
     lv_obj_t *faster = make_button(row, LV_SYMBOL_PLUS,
-                                   lv_palette_main(LV_PALETTE_BLUE_GREY), 56, 30);
+                                   lv_palette_main(LV_PALETTE_BLUE_GREY),
+                                   L->speed_btn_w, L->speed_h);
     lv_obj_align(faster, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(
         faster,
@@ -367,7 +446,8 @@ PlotterUi::build_status(lv_obj_t *tab)
     set_visible(row, false);
 
     w_->btn_pause = make_button(tab, LV_SYMBOL_PAUSE " Pause",
-                                lv_palette_main(LV_PALETTE_AMBER), 146, 44);
+                                lv_palette_main(LV_PALETTE_AMBER), L->btn_w2,
+                                L->btn_h);
     lv_obj_align(w_->btn_pause, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_obj_add_event_cb(
         w_->btn_pause,
@@ -384,7 +464,8 @@ PlotterUi::build_status(lv_obj_t *tab)
         LV_EVENT_CLICKED, this);
 
     w_->btn_cancel = make_button(tab, LV_SYMBOL_STOP " Cancel",
-                                 lv_palette_main(LV_PALETTE_RED), 146, 44);
+                                 lv_palette_main(LV_PALETTE_RED), L->btn_w2,
+                                 L->btn_h);
     lv_obj_align(w_->btn_cancel, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     lv_obj_add_event_cb(
         w_->btn_cancel,
@@ -398,11 +479,13 @@ void
 PlotterUi::build_files(lv_obj_t *tab)
 {
     w_->file_count = lv_label_create(tab);
-    lv_obj_align(w_->file_count, LV_ALIGN_TOP_LEFT, 0, 4);
+    lv_obj_align(w_->file_count, LV_ALIGN_TOP_LEFT, 0,
+                 (L->small_btn_h - lv_font_get_line_height(L->font)) / 2);
     lv_label_set_text(w_->file_count, "");
 
     lv_obj_t *refresh = make_button(tab, LV_SYMBOL_REFRESH,
-                                    lv_palette_main(LV_PALETTE_BLUE), 44, 28);
+                                    lv_palette_main(LV_PALETTE_BLUE),
+                                    L->small_btn_w, L->small_btn_h);
     lv_obj_align(refresh, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_obj_add_event_cb(
         refresh,
@@ -413,8 +496,9 @@ PlotterUi::build_files(lv_obj_t *tab)
 
     w_->file_list = lv_list_create(tab);
     lv_obj_set_size(w_->file_list, lv_pct(100),
-                    LV_VER_RES - kHeaderH - kTabBarH - 12 - 34);
-    lv_obj_align(w_->file_list, LV_ALIGN_TOP_LEFT, 0, 34);
+                    LV_VER_RES - L->header_h - L->tabbar_h - 2 * L->pad
+                        - L->list_y);
+    lv_obj_align(w_->file_list, LV_ALIGN_TOP_LEFT, 0, L->list_y);
     lv_obj_set_style_pad_all(w_->file_list, 0, 0);
 }
 
@@ -457,7 +541,7 @@ PlotterUi::build_move(lv_obj_t *tab)
     lv_obj_t *jog = lv_btnmatrix_create(tab);
     w_->jog = jog;
     lv_btnmatrix_set_map(jog, (const char **)kJogMap);
-    lv_obj_set_size(jog, 160, 160);
+    lv_obj_set_size(jog, L->jog, L->jog);
     lv_obj_align(jog, LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_set_style_pad_all(jog, 2, 0);
     lv_obj_set_style_pad_gap(jog, 4, 0);
@@ -483,7 +567,7 @@ PlotterUi::build_move(lv_obj_t *tab)
 
     // Right column: step, pen, motors
     lv_obj_t *col = plain_container(tab);
-    lv_obj_set_size(col, 136, 160);
+    lv_obj_set_size(col, L->col_w, L->jog);
     lv_obj_align(col, LV_ALIGN_RIGHT_MID, 0, 0);
 
     lv_obj_t *step_label = lv_label_create(col);
@@ -496,10 +580,10 @@ PlotterUi::build_move(lv_obj_t *tab)
     lv_btnmatrix_set_btn_ctrl_all(steps, LV_BTNMATRIX_CTRL_CHECKABLE);
     lv_btnmatrix_set_one_checked(steps, true);
     lv_btnmatrix_set_btn_ctrl(steps, 1, LV_BTNMATRIX_CTRL_CHECKED);
-    lv_obj_set_size(steps, 136, 38);
+    lv_obj_set_size(steps, L->col_w, L->step_h);
     lv_obj_set_style_pad_all(steps, 2, 0);
     lv_obj_set_style_pad_gap(steps, 4, 0);
-    lv_obj_align(steps, LV_ALIGN_TOP_LEFT, 0, 18);
+    lv_obj_align(steps, LV_ALIGN_TOP_LEFT, 0, L->step_y);
     lv_obj_add_event_cb(
         steps,
         [](lv_event_t *e) {
@@ -510,9 +594,10 @@ PlotterUi::build_move(lv_obj_t *tab)
         },
         LV_EVENT_VALUE_CHANGED, this);
 
+    int pen_w = (L->col_w - 4) / 2;
     w_->btn_pen_up = make_button(col, "Pen up", lv_palette_main(LV_PALETTE_BLUE),
-                                 66, 38);
-    lv_obj_align(w_->btn_pen_up, LV_ALIGN_TOP_LEFT, 0, 66);
+                                 pen_w, L->step_h);
+    lv_obj_align(w_->btn_pen_up, LV_ALIGN_TOP_LEFT, 0, L->pen_y);
     lv_obj_add_event_cb(
         w_->btn_pen_up,
         [](lv_event_t *e) {
@@ -523,8 +608,9 @@ PlotterUi::build_move(lv_obj_t *tab)
         },
         LV_EVENT_CLICKED, this);
     w_->btn_pen_down = make_button(col, "Pen dn",
-                                   lv_palette_main(LV_PALETTE_BLUE), 66, 38);
-    lv_obj_align(w_->btn_pen_down, LV_ALIGN_TOP_RIGHT, 0, 66);
+                                   lv_palette_main(LV_PALETTE_BLUE), pen_w,
+                                   L->step_h);
+    lv_obj_align(w_->btn_pen_down, LV_ALIGN_TOP_RIGHT, 0, L->pen_y);
     lv_obj_add_event_cb(
         w_->btn_pen_down,
         [](lv_event_t *e) {
@@ -536,8 +622,9 @@ PlotterUi::build_move(lv_obj_t *tab)
         LV_EVENT_CLICKED, this);
 
     w_->btn_motors_off = make_button(col, LV_SYMBOL_POWER " Motors off",
-                                     lv_palette_main(LV_PALETTE_GREY), 136, 38);
-    lv_obj_align(w_->btn_motors_off, LV_ALIGN_TOP_LEFT, 0, 112);
+                                     lv_palette_main(LV_PALETTE_GREY), L->col_w,
+                                     L->step_h);
+    lv_obj_align(w_->btn_motors_off, LV_ALIGN_TOP_LEFT, 0, L->motors_y);
     lv_obj_add_event_cb(
         w_->btn_motors_off,
         [](lv_event_t *e) {
@@ -626,6 +713,7 @@ void
 PlotterUi::build_system(lv_obj_t *tab)
 {
     w_->sys_info = lv_label_create(tab);
+    lv_obj_set_style_text_font(w_->sys_info, L->font_info, 0);
     lv_obj_set_width(w_->sys_info, lv_pct(100));
     lv_label_set_long_mode(w_->sys_info, LV_LABEL_LONG_WRAP);
     lv_obj_align(w_->sys_info, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -633,9 +721,9 @@ PlotterUi::build_system(lv_obj_t *tab)
 
     // Two buttons, or three with WiFi setup
     bool wifi = backend_.wifi_supported();
-    int bw = wifi ? 96 : 146;
+    int bw = wifi ? L->btn_w3 : L->btn_w2;
     w_->btn_estop = make_button(tab, LV_SYMBOL_WARNING " E-stop",
-                                lv_palette_main(LV_PALETTE_RED), bw, 44);
+                                lv_palette_main(LV_PALETTE_RED), bw, L->btn_h);
     lv_obj_align(w_->btn_estop, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_obj_add_event_cb(
         w_->btn_estop,
@@ -645,7 +733,7 @@ PlotterUi::build_system(lv_obj_t *tab)
         LV_EVENT_CLICKED, this);
     if (wifi) {
         w_->btn_wifi = make_button(tab, LV_SYMBOL_WIFI " WiFi",
-                                   lv_palette_main(LV_PALETTE_TEAL), bw, 44);
+                                   lv_palette_main(LV_PALETTE_TEAL), bw, L->btn_h);
         lv_obj_align(w_->btn_wifi, LV_ALIGN_BOTTOM_MID, 0, 0);
         lv_obj_add_event_cb(
             w_->btn_wifi,
@@ -655,7 +743,7 @@ PlotterUi::build_system(lv_obj_t *tab)
             LV_EVENT_CLICKED, this);
     }
     w_->btn_restart = make_button(tab, LV_SYMBOL_REFRESH " Restart",
-                                  lv_palette_main(LV_PALETTE_BLUE), bw, 44);
+                                  lv_palette_main(LV_PALETTE_BLUE), bw, L->btn_h);
     lv_obj_align(w_->btn_restart, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     lv_obj_add_event_cb(
         w_->btn_restart,
@@ -697,7 +785,7 @@ make_page()
     lv_obj_set_size(pg, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_style_bg_color(pg, lv_color_hex(0x1d2125), 0);
     lv_obj_set_style_bg_opa(pg, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_all(pg, 6, 0);
+    lv_obj_set_style_pad_all(pg, L->pad, 0);
     lv_obj_add_flag(pg, LV_OBJ_FLAG_CLICKABLE); // block the screen below
     lv_obj_clear_flag(pg, LV_OBJ_FLAG_SCROLLABLE);
     return pg;
@@ -722,7 +810,8 @@ PlotterUi::show_wifi()
     lv_label_set_text(title, LV_SYMBOL_WIFI); // buttons fill the row
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 4);
     lv_obj_t *close = make_button(pg, LV_SYMBOL_CLOSE,
-                                  lv_palette_main(LV_PALETTE_GREY), 48, 32);
+                                  lv_palette_main(LV_PALETTE_GREY),
+                                  L->close_w, L->page_btn_h);
     lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_obj_add_event_cb(
         close,
@@ -731,12 +820,15 @@ PlotterUi::show_wifi()
         },
         LV_EVENT_CLICKED, this);
     lv_obj_t *scan = make_button(pg, LV_SYMBOL_REFRESH " Scan",
-                                 lv_palette_main(LV_PALETTE_BLUE), 80, 32);
-    lv_obj_align(scan, LV_ALIGN_TOP_RIGHT, -54, 0);
+                                 lv_palette_main(LV_PALETTE_BLUE), L->scan_w,
+                                 L->page_btn_h);
+    lv_obj_align(scan, LV_ALIGN_TOP_RIGHT, -L->close_w - 6, 0);
     // Access point mode on / off
     w_->wifi_ap_btn = make_button(pg, "AP mode",
-                                  lv_palette_main(LV_PALETTE_TEAL), 92, 32);
-    lv_obj_align(w_->wifi_ap_btn, LV_ALIGN_TOP_RIGHT, -140, 0);
+                                  lv_palette_main(LV_PALETTE_TEAL), L->ap_w,
+                                  L->page_btn_h);
+    lv_obj_align(w_->wifi_ap_btn, LV_ALIGN_TOP_RIGHT,
+                 -L->close_w - L->scan_w - 12, 0);
     w_->wifi_ap_shown = -1;
     lv_obj_add_event_cb(
         w_->wifi_ap_btn,
@@ -771,11 +863,12 @@ PlotterUi::show_wifi()
     w_->wifi_status = lv_label_create(pg);
     lv_obj_set_width(w_->wifi_status, lv_pct(100));
     lv_label_set_long_mode(w_->wifi_status, LV_LABEL_LONG_WRAP);
-    lv_obj_align(w_->wifi_status, LV_ALIGN_TOP_LEFT, 0, 38);
+    lv_obj_align(w_->wifi_status, LV_ALIGN_TOP_LEFT, 0, L->wifi_status_y);
     lv_label_set_text(w_->wifi_status, "");
     w_->wifi_list = lv_list_create(pg);
-    lv_obj_set_size(w_->wifi_list, lv_pct(100), LV_VER_RES - 12 - 78);
-    lv_obj_align(w_->wifi_list, LV_ALIGN_TOP_LEFT, 0, 78);
+    lv_obj_set_size(w_->wifi_list, lv_pct(100),
+                    LV_VER_RES - 2 * L->pad - L->wifi_list_y);
+    lv_obj_align(w_->wifi_list, LV_ALIGN_TOP_LEFT, 0, L->wifi_list_y);
     lv_obj_set_style_pad_all(w_->wifi_list, 0, 0);
     // Scan right away
     wifi_scanning_ = true;
@@ -852,12 +945,14 @@ PlotterUi::show_wifi_password(const std::string &ssid)
     lv_obj_t *pg = make_page();
     w_->pw_page = pg;
     lv_obj_t *title = lv_label_create(pg);
-    lv_obj_set_width(title, LV_HOR_RES - 12 - 90);
+    lv_obj_set_width(title, LV_HOR_RES - 2 * L->pad - L->cancel_w - 6);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_label_set_text(title, ("Password: " + ssid).c_str());
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 8);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0,
+                 (L->page_btn_h - lv_font_get_line_height(L->font)) / 2);
     lv_obj_t *cancel = make_button(pg, "Cancel",
-                                   lv_palette_main(LV_PALETTE_GREY), 84, 32);
+                                   lv_palette_main(LV_PALETTE_GREY),
+                                   L->cancel_w, L->page_btn_h);
     lv_obj_align(cancel, LV_ALIGN_TOP_RIGHT, 0, 0);
     auto close_pw = [](lv_event_t *e) {
         auto *self = (PlotterUi *)lv_event_get_user_data(e);
@@ -873,12 +968,12 @@ PlotterUi::show_wifi_password(const std::string &ssid)
     lv_textarea_set_password_mode(ta, true);
     lv_textarea_set_max_length(ta, 64);
     lv_textarea_set_placeholder_text(ta, "Password");
-    lv_obj_set_size(ta, LV_HOR_RES - 12, 38);
-    lv_obj_align(ta, LV_ALIGN_TOP_LEFT, 0, 36);
+    lv_obj_set_size(ta, LV_HOR_RES - 2 * L->pad, L->pw_h);
+    lv_obj_align(ta, LV_ALIGN_TOP_LEFT, 0, L->pw_y);
     lv_obj_add_state(ta, LV_STATE_FOCUSED); // show the cursor
     lv_obj_t *kb = lv_keyboard_create(pg);
-    lv_obj_set_size(kb, LV_HOR_RES, LV_VER_RES - 80);
-    lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 6);
+    lv_obj_set_size(kb, LV_HOR_RES, LV_VER_RES - L->kb_top);
+    lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, L->pad);
     lv_keyboard_set_textarea(kb, ta);
     // Keyboard check mark: join; keyboard key: cancel
     lv_obj_add_event_cb(
@@ -934,9 +1029,9 @@ const char *dialog_btns[] = {"OK", "Close", ""};
 void
 style_dialog(lv_obj_t *m)
 {
-    lv_obj_set_width(m, 280);
+    lv_obj_set_width(m, L->dialog_w);
     lv_obj_t *btns = lv_msgbox_get_btns(m);
-    lv_obj_set_size(btns, lv_pct(100), 48);
+    lv_obj_set_size(btns, lv_pct(100), L->dialog_btn_h);
     lv_obj_set_style_pad_gap(btns, 12, 0);
     lv_obj_set_style_pad_all(btns, 4, 0);
     lv_obj_set_style_bg_opa(btns, LV_OPA_COVER, LV_PART_ITEMS);
@@ -1117,8 +1212,9 @@ PlotterUi::apply(const PrinterSnapshot &s)
     set_visible(w_->bar, have_job && !shutdown);
     set_visible(w_->percent, have_job && !shutdown);
     set_visible(w_->times, !shutdown);
-    if (lv_obj_get_y(w_->times) != (have_job ? 64 : 34))
-        lv_obj_align(w_->times, LV_ALIGN_TOP_LEFT, 0, have_job ? 64 : 34);
+    int times_y = have_job ? L->times_y : L->times_y_idle;
+    if (lv_obj_get_y(w_->times) != times_y)
+        lv_obj_align(w_->times, LV_ALIGN_TOP_LEFT, 0, times_y);
     lv_bar_set_value(w_->bar, (int32_t)lround(s.progress * 1000.), LV_ANIM_OFF);
     snprintf(buf, sizeof(buf), "%d%%", (int)(s.progress * 100.));
     set_text(w_->percent, buf);
@@ -1143,8 +1239,9 @@ PlotterUi::apply(const PrinterSnapshot &s)
         msg += "\nRestart in " LV_SYMBOL_SETTINGS " System.";
     set_text(w_->message, msg.c_str());
     set_visible(w_->message, !msg.empty());
-    if (lv_obj_get_y(w_->message) != (shutdown ? 34 : 86))
-        lv_obj_align(w_->message, LV_ALIGN_TOP_LEFT, 0, shutdown ? 34 : 86);
+    int msg_y = shutdown ? L->msg_y_shutdown : L->msg_y;
+    if (lv_obj_get_y(w_->message) != msg_y)
+        lv_obj_align(w_->message, LV_ALIGN_TOP_LEFT, 0, msg_y);
 
     // Left button: Pause / Resume during a job, Reprint after one
     bool reprint = !printing && !paused && have_job;
