@@ -514,6 +514,19 @@ status()
     return s;
 }
 
+std::vector<std::string>
+short_status()
+{
+    std::lock_guard<std::mutex> g(lock);
+    if (ap_mode_ || (ip_.empty() && ap_on_))
+        return {ap_name_, "pw " + ap_pass_};
+    if (!ip_.empty())
+        return {ip_, ssid_};
+    if (ssid_.empty())
+        return {"No network", ""};
+    return {"Connecting", ssid_};
+}
+
 void
 scan_start()
 {

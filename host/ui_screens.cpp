@@ -3,7 +3,8 @@
 //
 //   ./build/host/ui_screens build/ui_screens [480x320]
 //
-// Default size 320x240 (CYD, CoreS3); 480x320 is the JC3248W535.
+// Default size 320x240 (CYD, CoreS3); 480x320 is the JC3248W535; 128x128
+// renders the AtomS3R status screen (MiniUi) instead.
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -17,6 +18,7 @@
 
 #include "chelper_api.h"
 #include "lvgl.h"
+#include "ui/mini_ui.hpp"
 #include "ui/plotter_ui.hpp"
 
 namespace kl {
@@ -148,6 +150,11 @@ public:
         return true;
     }
     bool wifi_ap_mode() override { return ap; }
+    std::vector<std::string> wifi_short_status() override {
+        if (ap)
+            return {"ESP32Klipper-3D8C", "pw k7mq2xht"};
+        return {"192.168.1.217", "home-network"};
+    }
 };
 
 void
@@ -162,6 +169,75 @@ render()
     }
     lv_obj_invalidate(lv_scr_act());
     lv_refr_now(nullptr);
+}
+
+int
+mini_screens(FakeBackend &be, const std::string &out)
+{
+    kl::PrinterSnapshot &s = be.s;
+    kl::MiniUi ui(be, "card_opt.gcode");
+    ui.create();
+    be.changed();
+    ui.update();
+    render();
+    write_png(out + "/m1_idle.png");
+
+    ui.holding(0.6f);
+    render();
+    write_png(out + "/m2_holding.png");
+    ui.holding(0.f);
+    ui.press(); // idle: the status instead of the face
+    render();
+    write_png(out + "/m2b_idle_status.png");
+    ui.press();
+
+    s.homed_axes = "xyz";
+    s.live_pos[0] = 123.4;
+    s.live_pos[1] = 56.7;
+    s.print.state = "printing";
+    s.print.filename = "flowers/rose_a4.gcode";
+    s.print.print_duration = 61.;
+    s.progress = 0.42;
+    be.changed();
+    ui.update();
+    render();
+    write_png(out + "/m3_printing.png");
+
+    ui.press();
+    render();
+    write_png(out + "/m4_pause_pressed.png");
+    s.print.state = "paused";
+    be.changed();
+    ui.update();
+    render();
+    write_png(out + "/m5_paused.png");
+    s.print.state = "printing";
+    be.changed();
+    ui.update();
+    ui.hold();
+    render();
+    write_png(out + "/m5b_hold_stop.png");
+
+    be.ap = true;
+    s.print.state = "standby";
+    s.print.filename = "";
+    be.changed();
+    ui.update();
+    ui.update();
+    render();
+    write_png(out + "/m6_ap.png");
+
+    s.ready = false;
+    s.state_message = "Shutdown: Timer too close";
+    s.print.state = "standby";
+    be.changed();
+    ui.update();
+    ui.update();
+    render();
+    write_png(out + "/m7_shutdown.png");
+    for (auto &r : be.ran)
+        printf("ran: %s\n", r.c_str());
+    return 0;
 }
 
 } // namespace
@@ -192,6 +268,8 @@ main(int argc, char **argv)
     s.pen_pin = "LASER";
     s.axis_max[0] = 250.;
     s.axis_max[1] = 180.;
+    if (W <= 160)
+        return mini_screens(be, out);
     kl::PlotterUi ui(be);
     ui.create();
 

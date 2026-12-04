@@ -1,5 +1,6 @@
 # Local touch UI (LVGL)
-set(UI_SRCS ${CMAKE_CURRENT_LIST_DIR}/src/plotter_ui.cpp)
+set(UI_SRCS ${CMAKE_CURRENT_LIST_DIR}/src/plotter_ui.cpp
+            ${CMAKE_CURRENT_LIST_DIR}/src/mini_ui.cpp)
 
 if(ESP_PLATFORM)
     idf_component_register(SRCS ${UI_SRCS}

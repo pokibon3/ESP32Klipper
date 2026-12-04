@@ -51,6 +51,14 @@ public:
     // then poll the results until true), join a network (saved)
     virtual bool wifi_supported() { return false; }
     virtual std::string wifi_status() { return ""; }
+    // Short form for small screens (up to two lines; default: wifi_status)
+    virtual std::vector<std::string> wifi_short_status() {
+        std::string st = wifi_status();
+        size_t nl = st.find('\n');
+        if (nl == std::string::npos)
+            return {st};
+        return {st.substr(0, nl), st.substr(nl + 1)};
+    }
     virtual void wifi_scan_start() {}
     virtual bool wifi_scan_results(std::vector<WifiNetwork> *) { return true; }
     virtual void wifi_connect(const std::string &ssid,

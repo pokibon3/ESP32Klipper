@@ -2,7 +2,7 @@ idf_component_register(
     SRCS main.cpp wifi_setup.cpp
     REQUIRES klippy klippy_lite mcu_link chelper moonraker link_tests
              esp_timer heap log nvs_flash esp_wifi esp_netif esp_event fatfs
-             vfs pthread ui cyd_board cores3_board jc3248_board lvgl sdmmc esp_driver_sdspi
+             vfs pthread ui cyd_board cores3_board jc3248_board atoms3r_board lvgl sdmmc esp_driver_sdspi
     EMBED_TXTFILES ${CMAKE_CURRENT_LIST_DIR}/../../../config/skr_pico_corexy_penplotter.cfg)
 
 # Storage image (tools/make_plotter_fs.py); flashed with the firmware only

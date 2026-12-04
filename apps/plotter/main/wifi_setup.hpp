@@ -33,6 +33,9 @@ bool ap_mode();
 std::string ap_name();
 // One line for the screen and the log
 std::string status();
+// Two short lines for a small screen: address and network name, or the
+// access point's name and password
+std::vector<std::string> short_status();
 // Scan (asynchronous): results() true once done
 void scan_start();
 bool scan_results(std::vector<kl::WifiNetwork> *out);

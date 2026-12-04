@@ -51,6 +51,13 @@ menu "Plotter"
             help
                 The board of the kiwiSDR client.  Build with
                 sdkconfig.jc3248 (octal PSRAM): see that file.
+        config PLOTTER_BOARD_ATOMS3R
+            bool "M5Stack AtomS3R (128x128 status screen + button)"
+            help
+                Run from Mainsail; the small screen shows the state and the
+                address, the button pauses / resumes and prints
+                PLOTTER_BUTTON_FILE.  Build with sdkconfig.atoms3r (8 MB
+                flash, octal PSRAM): see that file.
     endchoice
     config PLOTTER_CORES3_SCREEN
         bool "CoreS3 touch screen"
@@ -75,6 +82,14 @@ menu "Plotter"
         help
             Like the CoreS3 card (SPI3: CS 10, MOSI 11, SCK 12, MISO 13).
             The touch screen is always on with this board.
+    config PLOTTER_BUTTON_FILE
+        string "File printed by holding the button"
+        depends on PLOTTER_BOARD_ATOMS3R
+        default "card_opt.gcode"
+        help
+            A G-code file of the internal storage (/data/gcodes; upload it
+            from Mainsail), printed when the button is held while the
+            printer is idle.  Empty = off.
     config PLOTTER_SD_MHZ
         int "microSD SPI clock (MHz)"
         depends on PLOTTER_CYD || PLOTTER_CORES3_SD || PLOTTER_JC3248_SD

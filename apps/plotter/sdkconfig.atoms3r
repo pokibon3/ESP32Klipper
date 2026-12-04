@@ -1,0 +1,11 @@
+# M5Stack AtomS3R (ESP32-S3-PICO-1-N8R8: 8 MB flash, 8 MB octal PSRAM,
+# 128x128 display, one button):
+#   idf.py -B ../../build/plotter_atoms3r \
+#     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r" \
+#     set-target esp32s3 build
+# With the simulated MCU on the USB port, add sdkconfig.sim at the end.
+CONFIG_PLOTTER_BOARD_ATOMS3R=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_8mb.csv"
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y

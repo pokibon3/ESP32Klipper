@@ -8,6 +8,8 @@
 //     the card, like the CYD (Mainsail uploads go there too)
 //   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
 //     screen and its microSD card (PLOTTER_JC3248_SD)
+//   - AtomS3R (PLOTTER_BOARD_ATOMS3R): Mainsail, a 128x128 status screen
+//     and the button (pause / resume, hold: print PLOTTER_BUTTON_FILE)
 //     (no WiFi: not enough RAM next to the plotter without PSRAM)
 //
 // Startup: storage (/data, microSD) -> WiFi -> printer.cfg -> UI / HTTP
@@ -54,6 +56,10 @@ namespace board = cyd;
 #elif CONFIG_PLOTTER_BOARD_JC3248
 #include "jc3248_board/jc3248_display.hpp"
 namespace board = jc3248;
+#elif CONFIG_PLOTTER_BOARD_ATOMS3R
+#include "atoms3r_board/atoms3r_display.hpp"
+#include "ui/mini_ui.hpp"
+namespace board = atoms3r;
 #elif CONFIG_PLOTTER_CORES3_SCREEN
 #include "cores3_board/cores3_display.hpp"
 namespace board = cores3;
@@ -65,7 +71,7 @@ namespace board = cores3;
 #define PLOTTER_SD 1
 #endif
 #if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN \
-    || CONFIG_PLOTTER_BOARD_JC3248
+    || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_ATOMS3R
 #define PLOTTER_SCREEN 1
 #include "ui/plotter_ui.hpp"
 #endif
@@ -227,6 +233,9 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         using kl::PrinterUiBackend::PrinterUiBackend;
         bool wifi_supported() override { return true; }
         std::string wifi_status() override { return wifi::status(); }
+        std::vector<std::string> wifi_short_status() override {
+            return wifi::short_status();
+        }
         void wifi_scan_start() override { wifi::scan_start(); }
         bool wifi_scan_results(std::vector<kl::WifiNetwork> *out) override {
             return wifi::scan_results(out);
@@ -251,6 +260,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         l.push_back("Board: CYD (ESP32), screen + microSD");
 #elif CONFIG_PLOTTER_BOARD_JC3248
         l.push_back("Board: JC3248W535 (ESP32-S3)");
+#elif CONFIG_PLOTTER_BOARD_ATOMS3R
+        l.push_back("Board: AtomS3R (ESP32-S3)");
 #else
         l.push_back("Board: " CONFIG_IDF_TARGET);
 #endif
@@ -279,10 +290,26 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         l.push_back(buf);
         return l;
     };
+#if CONFIG_PLOTTER_BOARD_ATOMS3R
+    // Status screen; the button drives it
+    static kl::MiniUi *mini;
+    atoms3r::Button button;
+    button.press = [] { if (mini) mini->press(); };
+    button.hold = [] { if (mini) mini->hold(); };
+    button.holding = [](float f) { if (mini) mini->holding(f); };
+    board::start_ui(
+        [] {
+            static kl::MiniUi ui(backend, CONFIG_PLOTTER_BUTTON_FILE);
+            ui.create();
+            mini = &ui;
+        },
+        button);
+#else
     board::start_ui([] {
         static kl::PlotterUi ui(backend);
         ui.create();
     });
+#endif
 }
 #endif
 

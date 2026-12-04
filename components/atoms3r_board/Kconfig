@@ -1,0 +1,25 @@
+menu "M5Stack AtomS3R board"
+    choice ATOMS3R_PANEL
+        prompt "Display controller"
+        default ATOMS3R_PANEL_AUTO
+        help
+            AtomS3R units made before May 2026 have a GC9107, later ones an
+            ST7735S.  Auto reads the controller's ID at start.
+        config ATOMS3R_PANEL_AUTO
+            bool "Auto (read the ID)"
+        config ATOMS3R_PANEL_ST7735S
+            bool "ST7735S"
+        config ATOMS3R_PANEL_GC9107
+            bool "GC9107"
+    endchoice
+    config ATOMS3R_FLIP
+        bool "Turn the picture over (180 degrees)"
+        default n
+    config ATOMS3R_BRIGHTNESS
+        int "Backlight brightness (1-255)"
+        range 1 255
+        default 160
+    config ATOMS3R_HOLD_MS
+        int "Button hold time (ms)"
+        default 1500
+endmenu
