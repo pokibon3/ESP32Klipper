@@ -126,9 +126,12 @@ public:
             return false;
         bool ok = fclose(f_) == 0;
         f_ = nullptr;
-        // Replace the old file only once the new one is complete
-        if (ok)
+        // Replace the old file only once the new one is complete.  FAT
+        // (ESP-IDF) does not rename onto an existing file: remove it first
+        if (ok && ::rename(tmp_.c_str(), path_.c_str()) != 0) {
+            ::remove(path_.c_str());
             ok = ::rename(tmp_.c_str(), path_.c_str()) == 0;
+        }
         if (!ok)
             ::remove(tmp_.c_str());
         return ok;

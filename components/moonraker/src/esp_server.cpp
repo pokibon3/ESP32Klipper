@@ -284,10 +284,14 @@ handle_upload(httpd_req_t *req)
             return send_json(req, 400, "{}");
         std::unique_ptr<char[]> buf(new char[CHUNK]);
         size_t n;
-        while ((n = in->read(buf.get(), CHUNK)) > 0)
-            out->write(buf.get(), n);
-        out->close();
+        bool ok = true;
+        while (ok && (n = in->read(buf.get(), CHUNK)) > 0)
+            ok = out->write(buf.get(), n);
+        ok = out->close() && ok;
         tmpfs->remove(tmp, &err);
+        if (!ok)
+            return send_json(req, 400, "{\"error\":{\"code\":400,\"message\":"
+                                           "\"Unable to write " + rel + "\"}}");
     }
     return send_json(req, 201, srv.mr->upload_done(root, rel, print));
 }
