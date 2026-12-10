@@ -97,6 +97,19 @@ mcu_open_serial(const std::string &port, int baud, std::string *err)
     snprintf(path, sizeof(path), "/dev/uart/%d", num);
     int fd = open(path, O_RDWR | O_NONBLOCK);
     if (fd < 0) {
+        // With the console on USB-Serial-JTAG (ESP32-S3 boards) startup
+        // does not register /dev/uart: register it once, then retry
+        static bool uart_vfs_registered = false;
+        if (!uart_vfs_registered) {
+            uart_vfs_dev_register();
+            uart_vfs_registered = true;
+            uart_vfs_dev_use_driver(num);
+            uart_vfs_dev_port_set_rx_line_endings(num, ESP_LINE_ENDINGS_LF);
+            uart_vfs_dev_port_set_tx_line_endings(num, ESP_LINE_ENDINGS_LF);
+            fd = open(path, O_RDWR | O_NONBLOCK);
+        }
+    }
+    if (fd < 0) {
         if (err)
             *err = std::string("Unable to open ") + path;
         return -1;
