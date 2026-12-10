@@ -149,7 +149,18 @@ CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料�
 | ビルド設定 | `sdkconfig.jc3248` | `sdkconfig.atoms3r`（`partitions_8mb.csv`） |
 | ピン・初期化の出典 | kiwiSDR クライアント（同じボード） | M5GFX（board atoms3r） |
 
-どちらも SKR Pico とは UART で接続し、ピンは printer.cfg の `[mcu] serial` で指定する。実際の配線（使う端子）は SKR Pico の入手後に決める。
+どちらも SKR Pico とは UART で接続し、ピンは printer.cfg の `[mcu] serial` で指定する。JC3248W535 の配線（使う端子）は未定。
+
+**AtomS3R の配線**（Grove 端子の G1・G2 を UART1 に割り当てる。`serial: uart:1:2:1`）
+
+| AtomS3R（Grove） | 方向 | SKR Pico | 備考 |
+| --- | --- | --- | --- |
+| G2（黄、TX） | → | GPIO1（UART0 RX） |  |
+| G1（白、RX） | ← | GPIO0（UART0 TX） |  |
+| GND（黒） | — | GND |  |
+| 5V（赤） | — | 接続しない |  |
+
+Grove の線の色とピンの対応（白＝G1、黄＝G2）は実機で確認済み（2026-12-10）。SKR Pico との通信はまだ試していない。
 
 ## 3. ソフトウェアアーキテクチャ
 
@@ -964,6 +975,6 @@ SKR Pico が手元にないため、M2・M3 は「仮想 MCU」で検証した�
 - [ ] 公開先のリポジトリ名と公開開始時期
 - [ ] CYD の機能範囲（A：画面と SD のみ、B：WiFi 使用中は画面を簡略化）。M5 は CoreS3 で先に作り、CYD はその後に決める（2026-11-12 決定）
 - [ ] 画面の向き・色・タッチ位置の実機確認（UI デモで 10 分）
-- [ ] JC3248W535 と AtomS3R で SKR Pico とつなぐ UART の端子とピン
+- [ ] JC3248W535 で SKR Pico とつなぐ UART の端子とピン（AtomS3R は Grove の G1・G2 に決定）
 
 決定済みの項目（機構、原点復帰、ペン昇降、基準バージョン、公開、USB Host）は第 1 章の決定事項に移した。
