@@ -174,6 +174,23 @@ Printer::Printer(const PrinterOptions &opt) : opt_(opt), mcu_("mcu")
             next_snapshot_ = 0.;
         }
     });
+    // Registered here, not in register_commands(): also after a
+    // printer.cfg error, to restart once the file is fixed.  Klipper's
+    // RESTART only reloads the host; here both restart the board, which
+    // needs a fresh MCU too (the MCU accepts its configuration once).
+    auto restart = [this](const char *name) {
+        return [this, name](GCodeCommand &, std::string *err) {
+            if (!restart_handler_) {
+                *err = std::string(name) + " is not supported: reset the board";
+                return false;
+            }
+            reset_mcu();
+            restart_handler_();
+            return true;
+        };
+    };
+    gcode_.register_command("FIRMWARE_RESTART", restart("FIRMWARE_RESTART"));
+    gcode_.register_command("RESTART", restart("RESTART"));
 }
 
 Printer::~Printer()

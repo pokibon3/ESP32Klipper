@@ -437,6 +437,12 @@ klippy_task(void *)
     opt.queuing.history_expire = 2.0;
 #endif
     static kl::Printer p(opt);
+    // FIRMWARE_RESTART / RESTART G-code: restart from another task so the
+    // command's reply still goes out
+    p.set_restart_handler([] {
+        xTaskCreate([](void *) { restart_board(); }, "restart", 3072,
+                    nullptr, 5, nullptr);
+    });
     std::string err;
 #if CONFIG_SPIRAM
     // The configuration (macros, sections) is many small blocks, which

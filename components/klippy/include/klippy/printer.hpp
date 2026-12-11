@@ -182,6 +182,11 @@ public:
     // FIRMWARE_RESTART, MCU side: ask the MCU to reset itself (klippy
     // task).  The host must then restart and connect again.
     bool reset_mcu();
+    // FIRMWARE_RESTART / RESTART G-code, host side: called after
+    // reset_mcu() (klippy task).  Without one the commands report an error.
+    void set_restart_handler(std::function<void()> fn) {
+        restart_handler_ = std::move(fn);
+    }
     void disconnect();
     bool is_ready() const { return ready_ && !mcu_.is_shutdown(); }
     std::string state_message() const;
@@ -337,6 +342,7 @@ private:
     const void *klippy_thread_ = nullptr;
     void run_calls();
     std::vector<std::function<void(const std::string &)>> response_listeners_;
+    std::function<void()> restart_handler_;
     // printer.cfg as loaded (opt_.keep_config)
     std::vector<std::pair<std::string,
                           std::vector<std::pair<std::string, std::string>>>>
