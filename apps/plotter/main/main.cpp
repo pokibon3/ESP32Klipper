@@ -210,6 +210,31 @@ read_text(const std::string &path)
 }
 
 
+// Why the board started: shown at boot on the console and in Mainsail's
+// console history, to tell a brownout from a crash afterwards
+static const char *
+reset_reason_text()
+{
+    switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_EXT: return "external reset pin";
+    case ESP_RST_SW: return "software restart (FIRMWARE_RESTART etc.)";
+    case ESP_RST_PANIC: return "CRASH (panic / exception)";
+    case ESP_RST_INT_WDT: return "CRASH (interrupt watchdog)";
+    case ESP_RST_TASK_WDT: return "CRASH (task watchdog)";
+    case ESP_RST_WDT: return "CRASH (other watchdog)";
+    case ESP_RST_DEEPSLEEP: return "wake from deep sleep";
+    case ESP_RST_BROWNOUT: return "BROWNOUT (supply voltage dropped)";
+    case ESP_RST_SDIO: return "SDIO reset";
+    case ESP_RST_USB: return "USB reset (flashing / serial port opened)";
+    case ESP_RST_JTAG: return "JTAG reset";
+    case ESP_RST_EFUSE: return "eFuse error";
+    case ESP_RST_PWR_GLITCH: return "power glitch";
+    case ESP_RST_CPU_LOCKUP: return "CRASH (CPU lockup)";
+    default: return "unknown";
+    }
+}
+
 // FIRMWARE_RESTART, host side (after Printer::reset_mcu): start again
 static void
 restart_board()
@@ -480,6 +505,10 @@ klippy_task(void *)
     };
     mo.restart = restart_board;
     static kl::Moonraker mr(p, gcodes, config, mo);
+#endif
+    // After the Moonraker listener exists, so the line is in its history
+    p.gcode().respond_info(std::string("Last reset: ") + reset_reason_text());
+#if CONFIG_PLOTTER_NETWORK
     kl::EspServerConfig sc;
     sc.www_dir = "/data/www";
     sc.hook = [](httpd_req_t *req, esp_err_t *ret) {
