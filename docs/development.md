@@ -7,7 +7,7 @@
 - M1（性能測定）・M2（MCU 接続、1 軸駆動）・M3（CoreXY、printer.cfg、TMC2209、Input Shaper）：完了
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
-- SKR Pico 実機はまだ使っていない。MCU 側は仮想 MCU（`tools/sim_mcu/`）で検証している
+- SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
 
 ## ソースの構成
 
