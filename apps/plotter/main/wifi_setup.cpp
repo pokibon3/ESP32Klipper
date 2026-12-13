@@ -31,9 +31,10 @@ namespace {
 
 const char *TAG = "wifi";
 const char *NVS_NS = "wifi";
-// While the access point is open, retry the saved network this often:
-// each try moves the radio to the network's channel and drops the phone
-// on the setup page for a moment.
+// While the access point is open, retry the saved network this often.
+// The tries stay on the channel the network was last joined on (chan_),
+// which the access point uses too, so a phone on it is not dropped; only
+// a network never joined is looked for on every channel.
 const uint64_t AP_RETRY_US = 30 * 1000000ULL;
 // Failed tries in a row (while joined before) before the access point
 // opens again: ~1 min with a wrong password
@@ -56,6 +57,11 @@ bool ap_on_ = false, scanning_ = false, scan_done_ = false;
 bool ap_mode_ = false;
 std::vector<kl::WifiNetwork> nets_;
 int fails_ = 0;
+// Channel the saved network was last joined on (0: not known), kept in NVS
+uint8_t chan_ = 0;
+// Keep the access point open after joining (setup page; NVS "keep_ap"):
+// phones and remotes can use Mainsail at http://192.168.4.1/ too
+bool keep_ap_ = false;
 
 bool
 load(std::string *ssid, std::string *pass)
@@ -101,6 +107,14 @@ load_ap()
     uint8_t mode = 0;
     nvs_get_u8(h, "mode", &mode);
     ap_mode_ = mode == 1;
+    nvs_get_u8(h, "chan", &chan_);
+#if CONFIG_PLOTTER_AP_KEEP_OPEN
+    uint8_t keep = 1;
+#else
+    uint8_t keep = 0;
+#endif
+    nvs_get_u8(h, "keep_ap", &keep); // the setup page's choice, when made
+    keep_ap_ = keep == 1;
     char p[65] = "";
     size_t lp = sizeof(p);
     if (nvs_get_str(h, "ap_pass", p, &lp) != ESP_OK || strlen(p) < 8) {
@@ -117,8 +131,11 @@ load_ap()
                    ? CONFIG_PLOTTER_AP_PASSWORD : p;
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-    char name[32];
-    snprintf(name, sizeof(name), "ESP32Klipper-%02X%02X", mac[4], mac[5]);
+    char name[33];
+    if (strlen(CONFIG_PLOTTER_AP_NAME))
+        snprintf(name, sizeof(name), "%s", CONFIG_PLOTTER_AP_NAME);
+    else
+        snprintf(name, sizeof(name), "ESP32Klipper-%02X%02X", mac[4], mac[5]);
     ap_name_ = name;
 }
 
@@ -134,11 +151,32 @@ save_mode(bool ap)
 }
 
 void
+save_chan(uint8_t c)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
+        return;
+    nvs_set_u8(h, "chan", c);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+// While the access point is open and the network's channel is known, the
+// station looks only there: scanning every channel would take the access
+// point's phone off the air
+void
 apply_sta_config()
 {
+    // Phones on the access point: only then is a scan of every channel
+    // in their way (the access point may stay open for good, keep_ap_,
+    // and the network may have moved to another channel)
+    wifi_sta_list_t l;
+    bool clients = esp_wifi_ap_get_sta_list(&l) == ESP_OK && l.num > 0;
     wifi_config_t wc = {};
+    std::lock_guard<std::mutex> g(lock);
     strncpy((char *)wc.sta.ssid, ssid_.c_str(), sizeof(wc.sta.ssid));
     strncpy((char *)wc.sta.password, pass_.c_str(), sizeof(wc.sta.password));
+    wc.sta.channel = ap_on_ && clients ? chan_ : 0;
     esp_wifi_set_config(WIFI_IF_STA, &wc);
 }
 
@@ -153,7 +191,10 @@ open_ap()
     strncpy((char *)ac.ap.password, ap_pass_.c_str(), sizeof(ac.ap.password));
     ac.ap.authmode = WIFI_AUTH_WPA2_PSK;
     ac.ap.max_connection = 2;
-    ac.ap.channel = 1;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        ac.ap.channel = chan_ ? chan_ : 1; // where the network will be
+    }
     // AP + station: the station scans (network list) and joins
     esp_wifi_set_mode(WIFI_MODE_APSTA);
     esp_wifi_set_config(WIFI_IF_AP, &ac);
@@ -181,7 +222,7 @@ close_ap(void *)
 {
     {
         std::lock_guard<std::mutex> g(lock);
-        if (!ap_on_ || ip_.empty() || ap_mode_)
+        if (!ap_on_ || ip_.empty() || ap_mode_ || keep_ap_)
             return;
         ap_on_ = false;
     }
@@ -196,8 +237,10 @@ retry(void *)
         std::lock_guard<std::mutex> g(lock);
         go = !scanning_ && ip_.empty() && !ssid_.empty() && !ap_mode_;
     }
-    if (go)
+    if (go) {
+        apply_sta_config(); // the channel: the access point may be open now
         esp_wifi_connect();
+    }
 }
 
 void
@@ -228,6 +271,18 @@ on_event(void *, esp_event_base_t base, int32_t id, void *data)
         }
         esp_timer_stop(retry_timer);
         esp_timer_start_once(retry_timer, ap ? AP_RETRY_US : 1000000);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        uint8_t c = ((wifi_event_sta_connected_t *)data)->channel;
+        bool changed;
+        {
+            std::lock_guard<std::mutex> g(lock);
+            changed = c != chan_;
+            chan_ = c;
+        }
+        if (changed) {
+            save_chan(c);
+            ESP_LOGW(TAG, "network on channel %d", c);
+        }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         auto *ev = (ip_event_got_ip_t *)data;
         char buf[20];
@@ -304,7 +359,7 @@ bool
 captive()
 {
     std::lock_guard<std::mutex> g(lock);
-    return ap_on_ && !ap_mode_;
+    return ap_on_ && !ap_mode_ && ip_.empty(); // not once joined (keep_ap_)
 }
 
 // DNS server for the captive portal: while the setup access point is
@@ -488,6 +543,24 @@ get_page(httpd_req_t *req)
          "placeholder='Password (empty: open network)'>"
          "<button type='submit'>Join</button></form>"
          "<p><a href='/wifi?scan=1'>Scan again</a></p>";
+    if (!ap_mode()) {
+        bool keep;
+        {
+            std::lock_guard<std::mutex> g(lock);
+            keep = keep_ap_;
+        }
+        b += std::string("<form method='post' action='/wifi'>"
+                         "<input type='hidden' name='keep' value='")
+             + (keep ? "0" : "1") + "'><p><button type='submit' "
+             "style='background:#546e7a'>"
+             + (keep ? "Close this access point after joining"
+                     : "Keep this access point open")
+             + "</button><br><small>"
+             + (keep ? "Now: kept open after joining (Mainsail at "
+                       "http://192.168.4.1/ on it too)"
+                     : "Now: closed a minute after joining")
+             + "</small></p></form>";
+    }
     if (!ap_mode())
         b += "<form method='post' action='/wifi'>"
              "<input type='hidden' name='mode' value='ap'>"
@@ -496,6 +569,30 @@ get_page(httpd_req_t *req)
              "own WiFi network (" + html_escape(ap_name()) + "); Mainsail at "
              "http://192.168.4.1/</small></p></form>";
     return send_page(req, b);
+}
+
+void
+set_keep_ap(bool on)
+{
+    bool close;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        keep_ap_ = on;
+        close = !on && ap_on_ && !ip_.empty() && !ap_mode_;
+    }
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "keep_ap", on ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    ESP_LOGW(TAG, "access point %s after joining", on ? "kept open" : "closed");
+    if (close) { // joined: close in a minute, as after joining
+        esp_timer_stop(close_timer);
+        esp_timer_start_once(close_timer, AP_CLOSE_US);
+    } else if (on) {
+        open_ap();
+    }
 }
 
 esp_err_t
@@ -512,6 +609,18 @@ post_page(httpd_req_t *req)
         if (r <= 0)
             return ESP_FAIL;
         got += r;
+    }
+    std::string keep = form_value(body, "keep");
+    if (keep == "0" || keep == "1") {
+        set_keep_ap(keep == "1");
+        return send_page(req, keep == "1"
+                                  ? "<p>This access point now stays open "
+                                    "after joining: Mainsail at "
+                                    "http://192.168.4.1/ on it too.</p>"
+                                    "<p><a href='/wifi'>Back</a></p>"
+                                  : "<p>This access point closes a minute "
+                                    "after joining.</p>"
+                                    "<p><a href='/wifi'>Back</a></p>");
     }
     if (form_value(body, "mode") == "ap") {
         set_ap_mode(true);
@@ -533,7 +642,7 @@ post_page(httpd_req_t *req)
     return send_page(
         req, "<p>Saved. Joining <b>" + html_escape(ssid)
                  + "</b>...</p><p>This access point closes a minute after "
-                   "the board has joined. The board's address is then on "
+                   "the board has joined (unless kept open). The board's address is then on "
                    "its screen (System tab) and in your router's list "
                    "(host name " CONFIG_PLOTTER_HOSTNAME ").</p>"
                    "<p><a href='/wifi'>Status</a></p>");
@@ -588,6 +697,11 @@ start()
         scan_start(); // ready for the setup page
         return;
     }
+    if (keep_ap_) {
+        ESP_LOGW(TAG, "access point kept open");
+        open_ap();
+        return;
+    }
     esp_timer_start_once(ap_timer, AP_AFTER_US);
 }
 
@@ -625,7 +739,9 @@ forget()
         pass_.clear();
         fails_ = 0;
         ap_mode_ = false;
+        chan_ = 0;
     }
+    save_chan(0);
     ESP_LOGW(TAG, "saved network forgotten");
     for (auto t : {retry_timer, close_timer, join_timer, ap_timer})
         esp_timer_stop(t);
@@ -739,7 +855,8 @@ status()
     else
         s = "Connecting: " + ssid_ + (fails_ ? " (failed, retrying)" : "");
     if (ap_on_)
-        s += "\nSetup AP " + ap_name_ + " / pass " + ap_pass_;
+        s += (ip_.empty() ? "\nSetup AP " : "\nAP ") + ap_name_ + " / pass "
+             + ap_pass_;
     return s;
 }
 
@@ -802,7 +919,9 @@ join(const std::string &ssid, const std::string &password)
         pass_ = password;
         fails_ = 0;
         ap_mode_ = false; // the access point closes once joined
+        chan_ = 0;        // another network: look on every channel
     }
+    save_chan(0);
     ESP_LOGW(TAG, "joining %s", ssid.c_str());
     // Shortly, so that the setup page's answer goes out first (joining
     // may move the radio to another channel)

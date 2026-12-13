@@ -26,6 +26,23 @@ menu "Plotter"
             (Mainsail at http://192.168.4.1/).  8 to 63 characters; empty
             = a password made once per board, shown on the touch screen
             (System tab and System -> WiFi).
+    config PLOTTER_AP_NAME
+        string "Access point name (empty = ESP32Klipper-XXXX)"
+        depends on PLOTTER_NETWORK
+        default ""
+        help
+            The name (SSID) of the board's own access point, up to 32
+            characters.  Empty: ESP32Klipper- and the last four digits of
+            the board's MAC address.
+    config PLOTTER_AP_KEEP_OPEN
+        bool "Keep the access point open after joining"
+        depends on PLOTTER_NETWORK
+        default n
+        help
+            The board's access point stays open after it has joined the
+            saved network, so phones and remotes can use Mainsail at
+            http://192.168.4.1/ on it too.  The setup page (/wifi) can
+            change this; its choice is kept in NVS and wins.
     config PLOTTER_HOSTNAME
         string "Host name"
         depends on PLOTTER_NETWORK
