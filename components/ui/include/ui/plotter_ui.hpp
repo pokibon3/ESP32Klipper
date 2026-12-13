@@ -79,7 +79,9 @@ public:
     virtual bool wifi_scan_results(std::vector<WifiNetwork> *) { return true; }
     virtual void wifi_connect(const std::string &ssid,
                               const std::string &password) {}
-    // Access point mode (the board is its own network; saved)
+    // Access point mode (the board is its own network; saved).  Without
+    // one (wifi_has_ap false) the WiFi page has no AP mode or QR button.
+    virtual bool wifi_has_ap() { return true; }
     virtual bool wifi_ap_mode() { return false; }
     virtual void wifi_set_ap_mode(bool on) {}
     // QR code to show (false: none)

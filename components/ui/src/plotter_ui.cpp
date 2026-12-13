@@ -964,6 +964,12 @@ PlotterUi::show_wifi()
             }
         },
         LV_EVENT_CLICKED, this);
+    if (!backend_.wifi_has_ap()) {
+        // No access point of its own (the remote): only Scan and Close
+        lv_obj_del(qr);
+        lv_obj_del(w_->wifi_ap_btn);
+        w_->wifi_ap_btn = nullptr;
+    }
     lv_obj_add_event_cb(
         scan,
         [](lv_event_t *e) {
@@ -1053,7 +1059,7 @@ PlotterUi::update_wifi()
 {
     set_text(w_->wifi_status, backend_.wifi_status().c_str());
     int ap = backend_.wifi_ap_mode() ? 1 : 0;
-    if (ap != w_->wifi_ap_shown) {
+    if (w_->wifi_ap_btn && ap != w_->wifi_ap_shown) {
         w_->wifi_ap_shown = ap;
         set_button_text(w_->wifi_ap_btn, ap ? "Use WiFi" : "AP mode");
     }
@@ -1519,7 +1525,8 @@ PlotterUi::apply(const PrinterSnapshot &s)
     else if (ps == "error")
         times += "   Error";
     set_text(w_->times, times.c_str());
-    std::string msg = shutdown ? s.state_message
+    // Not ready: why (start-up, shutdown, the remote's connection)
+    std::string msg = !s.ready ? s.state_message
                       : ps == "error" ? s.print.message
                                       : std::string();
     if (shutdown && backend_.can_restart())

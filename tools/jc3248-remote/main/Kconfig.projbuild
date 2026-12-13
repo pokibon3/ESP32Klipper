@@ -1,0 +1,24 @@
+menu "Pochitron2 Remote"
+    config REMOTE_WIFI_SSID
+        string "WiFi network"
+        default "pochitron2"
+        help
+            Used until a network is chosen on the screen (System -> WiFi,
+            saved).  The plotter's own access point by default.
+    config REMOTE_WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+        help
+            The plotter's access point password is on its screen and on
+            its /wifi page.
+    config REMOTE_HOST
+        string "Plotter address"
+        default ""
+        help
+            The plotter's address (for example 192.168.1.220).  Empty: the
+            network's gateway, which is the plotter when this board is on
+            the plotter's own access point (192.168.4.1).
+    config REMOTE_PORT
+        int "Plotter port"
+        default 80
+endmenu
