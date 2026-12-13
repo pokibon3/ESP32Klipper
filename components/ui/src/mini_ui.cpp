@@ -441,7 +441,8 @@ MiniUi::hold()
     } else if (s.ready && ps != "printing" && !s.busy && !s.queued
                && !hold_file(s).empty()) {
         std::string f = hold_file(s);
-        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + f);
+        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + f,
+                           "Print started by the button (long press)");
         flash("Print " + f, 0x0d47a1);
     }
 }

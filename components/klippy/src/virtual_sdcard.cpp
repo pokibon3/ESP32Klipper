@@ -293,10 +293,11 @@ Printer::sd_work_slice()
 
 void
 Printer::submit_script(std::string script,
-                       std::function<void(bool, const std::string &)> done)
+                       std::function<void(bool, const std::string &)> done,
+                       std::string note)
 {
     std::lock_guard<std::mutex> g(pending_lock_);
-    pending_.push_back({std::move(script), std::move(done)});
+    pending_.push_back({std::move(script), std::move(done), std::move(note)});
 }
 
 bool
@@ -323,6 +324,8 @@ Printer::run_pending()
                 p.done(false, err);
             continue;
         }
+        if (!p.note.empty())
+            gcode_.respond_info(p.note);
         running_cmd_ = true;
         publish_snapshot(monotonic());
         bool ok = gcode_.run_script(p.script, &err);

@@ -38,6 +38,11 @@ public:
     virtual std::vector<std::pair<std::string, size_t>> list_files() = 0;
     // Queue a G-code script (runs in the klippy task)
     virtual void run_gcode(const std::string &script) = 0;
+    // The same with a console note (who started a print)
+    virtual void run_gcode(const std::string &script, const std::string &note) {
+        (void)note;
+        run_gcode(script);
+    }
     // [gcode_macro] names
     virtual std::vector<std::string> list_macros() { return {}; }
     // M112 at once (not queued behind other commands)
@@ -76,6 +81,10 @@ public:
     std::vector<std::pair<std::string, size_t>> list_files() override;
     void run_gcode(const std::string &script) override {
         p_.submit_script(script);
+    }
+    void run_gcode(const std::string &script,
+                   const std::string &note) override {
+        p_.submit_script(script, nullptr, note);
     }
     std::vector<std::string> list_macros() override;
     void emergency_stop() override;

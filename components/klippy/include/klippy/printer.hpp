@@ -212,9 +212,12 @@ public:
     void poll();
     // Queue a G-code script from another task (UI, API).  Runs in poll()
     // between file lines (gcode_mutex in klippy); done() is called there.
+    // note: shown in the console ("// note") just before the script runs,
+    // e.g. who started a print
     void submit_script(std::string script,
                        std::function<void(bool ok, const std::string &err)>
-                           done = nullptr);
+                           done = nullptr,
+                       std::string note = "");
     // Storage for virtual_sdcard ([virtual_sdcard] path is ignored)
     void set_filesystem(std::shared_ptr<FileSystem> fs);
     PrintStatsInfo print_stats();
@@ -334,6 +337,7 @@ private:
     struct Pending {
         std::string script;
         std::function<void(bool, const std::string &)> done;
+        std::string note;
     };
     std::mutex pending_lock_;
     std::deque<Pending> pending_;

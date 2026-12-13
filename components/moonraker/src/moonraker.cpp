@@ -599,7 +599,14 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
         std::string f = jget_str(params, "filename");
         if (!safe_relative_path(f))
             return fail(ERR_BAD, "Invalid filename");
-        run_gcode("SDCARD_PRINT_FILE FILENAME=" + quote_filename(f));
+        p_.submit_script("SDCARD_PRINT_FILE FILENAME=" + quote_filename(f),
+                         [reply](bool good, const std::string &e) {
+                             if (good)
+                                 reply(true, jstr("ok"), 0, "");
+                             else
+                                 reply(false, JValue::none(), ERR_BAD, e);
+                         },
+                         "Print started from the API (printer.print.start)");
     } else if (method == "printer.print.pause") {
         run_gcode("PAUSE");
     } else if (method == "printer.print.resume") {
@@ -1014,7 +1021,8 @@ Moonraker::upload_done(const std::string &root, const std::string &path,
                                         {"action", jstr("create_file")}})}));
     bool started = false;
     if (start_print && root == "gcodes") {
-        p_.submit_script("SDCARD_PRINT_FILE FILENAME=" + quote_filename(path));
+        p_.submit_script("SDCARD_PRINT_FILE FILENAME=" + quote_filename(path),
+                         nullptr, "Print started by an upload (print=true)");
         started = true;
     }
     return json_dump(jdict({{"item", item},

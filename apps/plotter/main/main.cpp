@@ -554,7 +554,9 @@ klippy_task(void *)
         if (autostart && p.is_ready()) {
             autostart = false;
             p.submit_script(std::string("G28 X Y\nSDCARD_PRINT_FILE FILENAME=")
-                            + CONFIG_PLOTTER_AUTOSTART);
+                                + CONFIG_PLOTTER_AUTOSTART,
+                            nullptr,
+                            "Print started at boot (PLOTTER_AUTOSTART)");
         }
         p.poll();
         if (!p.is_ready())

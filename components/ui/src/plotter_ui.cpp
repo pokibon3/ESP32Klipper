@@ -1152,7 +1152,8 @@ PlotterUi::confirm_print(const std::string &filename)
 {
     pending_file_ = filename;
     confirm("Start print?", filename.c_str(), "Print", [this] {
-        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + pending_file_);
+        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + pending_file_,
+                           "Print started from the touch screen");
         show_tab(TAB_STATUS);
     });
 }
