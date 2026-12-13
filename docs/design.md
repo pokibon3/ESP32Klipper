@@ -2,7 +2,7 @@
 
 2026-11-12 作成、2026-12-04 更新。開発の経緯と試験結果は [development.md](development.md)、使い方は [README](../README.md)。
 
-**開発中**：SKR Pico の実機ではまだ動かしておらず、仮想 MCU 相手の試験のみ。設計・設定項目・API は変わる。ソースは [github.com/pokibon3/ESP32Klipper](https://github.com/pokibon3/ESP32Klipper)（GPLv3）。
+**開発中**：実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけ（pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた）。CYD、CoreS3、JC3248W535 は仮想 MCU 相手の試験のみ。設計・設定項目・API は変わる。ソースは [github.com/pokibon3/ESP32Klipper](https://github.com/pokibon3/ESP32Klipper)（GPLv3）。
 
 ## 1. 概要
 
@@ -160,7 +160,7 @@ CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料�
 | GND（黒） | — | GND |  |
 | 5V（赤） | — | 接続しない |  |
 
-Grove の線の色とピンの対応（白＝G1、黄＝G2）は実機で確認済み（2026-12-10）。SKR Pico との通信はまだ試していない。
+Grove の線の色とピンの対応（白＝G1、黄＝G2）は実機で確認済み（2026-12-10）。この配線で SKR Pico と通信し、pochitron2 でセンサレスの原点復帰（G28）から名刺の G-code（`examples/akbrobot_card.gcode`）の描画まで動いた（2026-12-13）。
 
 ## 3. ソフトウェアアーキテクチャ
 
@@ -737,6 +737,18 @@ CoreS3 上で Mainsail の配信と Moonraker 互換 API が動いた（仮想 M
 - アクセスポイントとステーションは 1 つの無線を共用するので、アクセスポイントのチャンネルは常に家の WiFi と同じになる
 - 切れた WebSocket：スマホが閉じずに消える（別の WiFi に移る、スリープ）と、その接続への状態の送信が毎回最大 5 秒待たされ、送信と新しい接続の受け付けを 1 つのタスクで行う esp_http_server では Mainsail がしばらくつなぎ直せなかった。送信に失敗した接続はすぐ閉じる（`httpd_sess_trigger_close`）、送信の待ちを 1 秒にする、TCP キープアライブ（5 秒何もなければ 2 秒おきに 3 回）で約 11 秒で切れたと判断する、の 3 つで、すぐつなぎ直せるようになった
 
+**JC3248W535 のリモコン（2026-12-13、`tools/jc3248-remote/`）**
+
+JC3248W535 でプロッタを動かすときと同じタッチ画面（5 つのタブ）を、別の JC3248W535 で pochitron2 のリモコンとして使う。UI は `UiBackend` から状態を読み G-code を送るだけなので、その中身を Moonraker 互換 API への問い合わせに替えた（`RemoteBackend`）。Klipper の計算は載せない（ファーム約 1.2MB）。
+
+- 通信：Mainsail と同じく WebSocket を 1 本（`ws://<本体>/websocket`、`espressif/esp_websocket_client`）。状態は `printer.objects.subscribe` の更新、エラーは `notify_gcode_response` の `!! ` 行、命令は JSON-RPC で送り、答えを待たない。HTTP の `/printer/gcode/script` は、命令が終わるまで本体の HTTP タスクを止める（`http_api` が最大 60 秒待つ）ため使わない。原点復帰の間に Mainsail まで止まってしまう
+- 状態の対応：webhooks → ready と理由、print\_stats、virtual\_sdcard、motion\_report の位置、gcode\_move の速度倍率（×100 で %）、toolhead の原点復帰済みの軸と範囲、最初の `output_pin`／`pwm_tool` の値（ペン）。「実行中」「待ち」は、答えの来ていない G-code の数で表す
+- マクロの一覧とペンの出力は、つながった直後の `printer.objects.list` から取る。ファイルの一覧は Files タブを開いたときに `server.files.list` を送り、最大 3 秒待つ（来なければ前の一覧）
+- 本体とつながっていない間は ready を偽にし、理由（WiFi に接続中、本体に接続中）を Status タブに出す。WebSocket は 5 秒ごとの ping と 12 秒の無応答で切れたと判断し、2 秒おきにつなぎ直す
+- WiFi：既定は `pochitron2`。相手は WiFi のゲートウェイ（本体のアクセスポイントなら 192.168.4.1）で、menuconfig の `REMOTE_HOST` で本体のアドレスを指定すれば家の WiFi 経由でも使える。画面の System → WiFi で選んだ WiFi は NVS に保存する
+- 共通 UI の変更：`UiBackend::wifi_has_ap()` が偽なら WiFi ページに AP mode と QR のボタンを出さない。準備ができていない間は、その理由（`state_message`）を Status タブに出す（本体でも起動中の理由が出る）
+- 実機（2026-12-13）：pochitron2 のアクセスポイントにつながり（約 5 秒で本体と接続、マクロ 21 個とペンの出力 `pwm_tool LASER` を取得）、画面からの状態の表示と操作が動いた
+
 ## 9. ローカル UI
 
 画面は両ボードとも 320×240 なので、LVGL の画面を共通にする。左の 240×240 を描画エリア、右の 80px をボタン列にし、ペンプロッタの「何を描くか、どこまで描いたか」を一目で分かるようにする。
@@ -955,7 +967,8 @@ M1〜M3 を完了し、M4 も実 SD カードの読み込みと画面の実機�
 | M3 CoreXY | 完了 | printer.cfg から構築し 300mm/s の正方形 5 周で両モータが原点に戻る。TMC2209 のレジスタが本家の計算と一致。ステップ生成の最悪負荷 73%、最低空きヒープ 142KB（WiFi・UI なし） |
 | M4 ペンプロッタとして完成 | ほぼ完了 | 仮想 MCU 相手に、既存機の printer.cfg で原点復帰（センサレス）、Jinja2 マクロ、card\_opt.gcode 全行（1 行平均 7.5ms、先読み切れ 0）、SD 実行（30% で一時停止 → 再開 → 完了、2 回目を中止）が合格。ローカル UI を表示したままでも合格（先読み切れ 0、klippy の処理時間 +6%）。残り：実 SD カード（microSD 未入手）、画面の向き・色・タッチの実機確認 |
 | M5 Moonraker / Mainsail | CoreS3 で動作 | CoreS3（仮想 MCU）で Mainsail 配信、WebSocket API、印刷の開始が動作。再起動 6 回、API 確認の失敗 0、1 分に 11 回の連続印刷で停止なし（第 8 章）。CYD は WiFi なし（画面と microSD のみ）と決定。WiFi の設定（画面・設定用アクセスポイント）と microSD にも対応。残り：ブラウザでの画面操作の確認、設定用アクセスポイントの確認、待ち時間処理の修正後の CYD 実機での再試験 |
-| ボードの追加 | 完了（仮想 MCU） | JC3248W535：画面・タッチ・microSD・Mainsail が動き、仮想 MCU で card\_opt.gcode の印刷と一時停止を確認。AtomS3R：画面（GC9107）、ボタン、Mainsail が動き、ボタンの長押しで card\_opt.gcode を印刷。起動後の内蔵 RAM の空きは約 118KB |
+| ボードの追加 | 完了 | JC3248W535：画面・タッチ・microSD・Mainsail が動き、仮想 MCU で card\_opt.gcode の印刷と一時停止を確認。AtomS3R：画面（GC9107）、ボタン、Mainsail が動き、ボタンの長押しで card\_opt.gcode を印刷。起動後の内蔵 RAM の空きは約 118KB |
+| SKR Pico の実機 | AtomS3R で動作 | 2026-12-10 に SKR Pico V1.0 を入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰、名刺の G-code の描画（QR コードも読める）、Mainsail からの印刷・一時停止・中止が動いた。CYD、CoreS3、JC3248W535 は実機の SKR Pico とはまだつないでいない |
 
 ボードの追加と同時に直したこと（2026-12-04）：
 
@@ -966,7 +979,7 @@ M1〜M3 を完了し、M4 も実 SD カードの読み込みと画面の実機�
 
 M0 以降は毎回 CYD と CoreS3 の両方でビルド・動作確認し、CYD の空き RAM を記録する。M2 までは仕様確認のため、Raspberry Pi 上の本物の Klipper と SKR Pico の通信をロジックアナライザで記録して比較すると確実。
 
-SKR Pico が手元にないため、M2・M3 は「仮想 MCU」で検証した。Klipper 本家の MCU コード（sched、command、stepper、endstop、trsync など）を改造せずに Mac 上のプロセスとしてビルドし、時刻・シリアル・GPIO だけを差し替えたもの。ピン名とクロックは RP2040 と同じで、GPIO の変化回数を数えられ、tmcuart には TMC2209 の模擬が応答する。CYD での試験は、CYD の USB シリアルを中継スクリプトで仮想 MCU につないで行う。SKR Pico を入手したら、同じ試験を実機で行う。
+SKR Pico が手元になかったため、M2・M3 は「仮想 MCU」で検証した。Klipper 本家の MCU コード（sched、command、stepper、endstop、trsync など）を改造せずに Mac 上のプロセスとしてビルドし、時刻・シリアル・GPIO だけを差し替えたもの。ピン名とクロックは RP2040 と同じで、GPIO の変化回数を数えられ、tmcuart には TMC2209 の模擬が応答する。CYD での試験は、CYD の USB シリアルを中継スクリプトで仮想 MCU につないで行う。2026-12-10 に SKR Pico を入手し、AtomS3R とつないだ実機で描画できた（上の表）。他のボードは引き続き仮想 MCU で試験している。
 
 仮想 MCU で描いた内容は絵で確かめられる（2026-11-13）。仮想 MCU が出力ピンの変化を記録し、`tools/plot_view.py` が printer.cfg に従って CoreXY の位置とペンの上げ下げを復元して、PNG・SVG にするか、ブラウザでリアルタイムに表示する。card\_opt.gcode の絵・文字・QR コードが正しく再現された。
 
@@ -984,7 +997,7 @@ SKR Pico が手元にないため、M2・M3 は「仮想 MCU」で検証した�
 | --- | --- | --- | --- |
 | 倍精度演算が遅く、ステップ計算が間に合わない（M1 で解消） | 低 | M1 で実測。既存機の設定（ZV）でコア 1 固定でも 2.8 倍速。WiFi とマクロを載せた M3 で再測定 | M1 |
 | CYD の RAM 不足 | 高 | M1 で運動系 110KB を実測し、見積もり合計は約 365KB と予算超過。メッセージと trapq のプール化、先行時間の短縮、LVGL バッファ縮小、データ辞書を先に解放、Bluetooth 無効化、接続数制限。最終手段は CYD の機能制限。M3 時点（WiFi・UI なし）の最低空きヒープは 142KB。M4 の SD 印刷中は UI なし 62KB、UI あり 38KB で、このままでは WiFi（約 60KB）が載らない。CYD の機能範囲（A/B）を M5 の前に決める | M3、M5 |
-| センサレスホーミングの誤検出・未検出 | 高 | 電流を下げて当てる、感度を機体ごとに調整、調整手順をドキュメント化。M4 では仮想 MCU で手順（TMC の設定切り替え、trsync、戻り）だけ確認。実際の検出は SKR Pico とモータが届いてから | M4 |
+| センサレスホーミングの誤検出・未検出 | 高 | 電流を下げて当てる、感度を機体ごとに調整、調整手順をドキュメント化。M4 では仮想 MCU で手順（TMC の設定切り替え、trsync、戻り）だけ確認。AtomS3R と SKR Pico の実機で pochitron2 の原点復帰が動いた（2026-12-13）。感度の調整手順のドキュメント化は残り | M4 |
 | ステップ供給の遅れ（Timer too close） | 中 | klippy をコア 1 に固定、先行時間を増やす、負荷の実測。M4 で、MCU の応答待ちの間にステップ送信が止まり、印刷を続けて始めると発生した。待ちの間も送信を続けるようにして解消（klippy の reactor と同じ動き） | M3 |
 | Klipper の版による MCU コマンドの差異 | 中 | 最新版に追従。接続時にコマンド書式を検証し、Klipper の更新ごとに接続テスト | M1 |
 | Mainsail の更新で必要 API が変わる | 中 | 最新版に追従し、リリースごとに回帰テスト | M5 |
