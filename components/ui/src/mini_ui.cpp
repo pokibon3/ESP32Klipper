@@ -393,8 +393,8 @@ MiniUi::apply(const PrinterSnapshot &s)
         hint = "Press: resume  Hold: stop";
     else if (shutdown && backend_.can_restart())
         hint = "Hold: restart";
-    else if (s.ready && !button_file_.empty()) {
-        std::string f = button_file_;
+    else if (s.ready && !hold_file(s).empty()) {
+        std::string f = hold_file(s);
         size_t sl = f.rfind('/');
         if (sl != std::string::npos)
             f = f.substr(sl + 1);
@@ -439,9 +439,10 @@ MiniUi::hold()
         lv_refr_now(nullptr);
         backend_.restart();
     } else if (s.ready && ps != "printing" && !s.busy && !s.queued
-               && !button_file_.empty()) {
-        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + button_file_);
-        flash("Print " + button_file_, 0x0d47a1);
+               && !hold_file(s).empty()) {
+        std::string f = hold_file(s);
+        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + f);
+        flash("Print " + f, 0x0d47a1);
     }
 }
 

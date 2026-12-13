@@ -971,6 +971,15 @@ Printer::publish_snapshot(double now)
         s.pen_pin = output_pins_[0]->name;
         s.pen_value = output_pins_[0]->last_value;
     }
+    for (auto &m : macros_) {
+        if (m->alias != "_BUTTON")
+            continue;
+        const JValue *f = m->variables.find("hold_file");
+        if (f && f->t == JValue::T::Str) {
+            s.hold_file_set = true;
+            s.hold_file = f->s;
+        }
+    }
     s.speed_factor = gm_.speed_factor * 6000.;
     s.busy = running_cmd_;
     {

@@ -27,7 +27,8 @@ namespace kl {
 
 class MiniUi {
 public:
-    // button_file: printed by a long press while idle ("" = none)
+    // button_file: printed by a long press while idle ("" = none), unless
+    // printer.cfg sets [gcode_macro _BUTTON] variable_hold_file
     MiniUi(UiBackend &backend, std::string button_file);
     ~MiniUi();
     MiniUi(const MiniUi &) = delete;
@@ -55,6 +56,9 @@ private:
     float hold_ = 0.f;
     bool idle_ = false;
     void apply(const PrinterSnapshot &s);
+    const std::string &hold_file(const PrinterSnapshot &s) const {
+        return s.hold_file_set ? s.hold_file : button_file_;
+    }
     void show_face(bool on);
     void draw_face();
     static void on_face_timer(struct _lv_timer_t *t);
