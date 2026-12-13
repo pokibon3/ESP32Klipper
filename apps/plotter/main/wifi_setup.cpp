@@ -190,7 +190,7 @@ open_ap()
     ac.ap.ssid_len = ap_name_.size();
     strncpy((char *)ac.ap.password, ap_pass_.c_str(), sizeof(ac.ap.password));
     ac.ap.authmode = WIFI_AUTH_WPA2_PSK;
-    ac.ap.max_connection = 2;
+    ac.ap.max_connection = 4; // phones, a remote (StickS3)
     {
         std::lock_guard<std::mutex> g(lock);
         ac.ap.channel = chan_ ? chan_ : 1; // where the network will be

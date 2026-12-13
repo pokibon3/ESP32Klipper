@@ -16,6 +16,7 @@
 #include "esp_http_server.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "moonraker/json.hpp"
 #include "moonraker/moonraker.hpp"
 
@@ -396,6 +397,20 @@ on_close(httpd_handle_t, int fd)
     close(fd);
 }
 
+// A new connection: TCP keepalive, so a phone that went away without
+// closing (another WiFi, asleep) is found out in about 11 s and its
+// WebSocket closed; it would hold a slot and get every status update
+esp_err_t
+on_open(httpd_handle_t, int fd)
+{
+    int on = 1, idle = 5, intvl = 2, cnt = 3;
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
+    setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
+    return ESP_OK;
+}
+
 struct OutMsg {
     int fd;
     std::string text;
@@ -412,7 +427,11 @@ send_work(void *arg)
     frame.final = true;
     frame.payload = (uint8_t *)m->text.data();
     frame.len = m->text.size();
-    httpd_ws_send_frame_async(srv.hd, m->fd, &frame);
+    // Not sent (the other end gone, its buffer full): close it now. The
+    // server's one task sends these and accepts new connections, so a
+    // dead WebSocket would keep Mainsail from reconnecting
+    if (httpd_ws_send_frame_async(srv.hd, m->fd, &frame) != ESP_OK)
+        httpd_sess_trigger_close(srv.hd, m->fd);
 }
 
 void
@@ -439,6 +458,10 @@ esp_server_start(Moonraker &mr, const EspServerConfig &cfg, std::string *err)
     hc.core_id = cfg.core;
     hc.lru_purge_enable = true;
     hc.close_fn = on_close;
+    hc.open_fn = on_open;
+    // A send waits this long at most (5 s by default): the same task
+    // serves every connection
+    hc.send_wait_timeout = 1;
     hc.uri_match_fn = httpd_uri_match_wildcard;
     if (httpd_start(&srv.hd, &hc) != ESP_OK) {
         *err = "httpd_start failed";
