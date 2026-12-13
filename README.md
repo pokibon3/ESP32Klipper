@@ -1,6 +1,6 @@
 # ESP32Klipper
 
-> **開発中です。** まだ SKR Pico の実機では一度も動かしておらず、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。実機のプロッタを動かす用途にはまだ使わないでください。
+> **開発中です。** 実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけです。この組み合わせで、ペンプロッタ（pochitron2）に名刺の G-code などを描けています。CYD、CoreS3、JC3248W535 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
 
 Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
 
@@ -21,7 +21,7 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 | カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージだけ（Mainsail から書き換え可） |
 | ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 |
 | MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） |
-| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、仮想 MCU で印刷 |
+| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** |
 
 ### タッチ画面（CYD、CoreS3、JC3248W535）
 
