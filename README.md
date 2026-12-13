@@ -189,7 +189,7 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - 画面からは System → WiFi → 一覧の一番下の **Forget saved WiFi**
 - 消した後は menuconfig の WiFi も使わない（次に設定するまで設定用アクセスポイント）
 
-**アクセスポイントを開いたままにする**：家の WiFi につながった後もアクセスポイントを閉じず、ルーター経由（`http://<IP>/`）とアクセスポイント経由（`http://192.168.4.1/`）の両方で Mainsail を使えます。スマホやリモコン（下記）を本体に直接つなぐときに使います。
+**アクセスポイントを開いたままにする**：家の WiFi につながった後もアクセスポイントを閉じず、ルーター経由（`http://<IP>/`）とアクセスポイント経由（`http://192.168.4.1/`）の両方で Mainsail を使えます。スマホやリモコン（下記の 2 種類）を本体に直接つなぐときに使います。
 
 - 切り替え：`/wifi` ページの **Keep this access point open**（戻すときは **Close this access point after joining**）。再起動しても保たれる
 - 既定値は menuconfig の `Keep the access point open after joining`（`PLOTTER_AP_KEEP_OPEN`）。ページで選んだほうが優先
@@ -198,6 +198,8 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - アクセスポイントのチャンネルは家の WiFi と同じになる
 
 **リモコン（M5StickS3）**：`tools/sticks3-remote/` は、本体のアクセスポイントにつないで印刷の開始・一時停止・再開・中止をするリモコンです（PlatformIO）。WiFi の名前は `pochitron2`、接続先は `http://192.168.4.1` に固定しているので、本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。パスワードは `include/secrets.h` に書きます（Git には入れない）。詳しくはその README。
+
+**リモコン（JC3248W535）**：`tools/jc3248-remote/` は、JC3248W535 でプロッタを動かすときと同じタッチ画面（5 つのタブ）を、別の JC3248W535 でリモコンとして使うファームです（ESP-IDF）。本体の Moonraker 互換 API に Mainsail と同じ WebSocket でつなぎ、状態の表示、ファイルを選んでの印刷、ジョグ、ペン、マクロ、非常停止ができます。既定では `pochitron2` につなぎ、相手はゲートウェイ（192.168.4.1）です。menuconfig で本体のアドレスを入れれば家の WiFi 経由でも使えます。WiFi は画面の System → WiFi でも選べます。詳しくはその README。
 
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
@@ -262,7 +264,7 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `examples/` | G-code の例 |
-| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`） |
+| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`）、JC3248W535 のリモコン（`jc3248-remote/`） |
 | `host/` | 同じコードの Mac 版（試験用） |
 
 ## ライセンス
