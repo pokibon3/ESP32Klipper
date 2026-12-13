@@ -218,11 +218,7 @@ y += 0.66 * afs
 latin('AKBROBOT', RX, y, afs, track=0.24)
 latin('AKBROBOT', RX + 0.12, y, afs, track=0.24)
 y += 1.6
-# Activity, two lines filling the column
-L1, L2 = 'STEM、教育、メイカーズやライフハック、', 'ものづくりビジネスの活動をしています'
-mfs = RW / max(mixed_width(L1, 1), mixed_width(L2, 1))
-mixed(L1, RX, y, mfs, mfs); y += mfs * 1.3
-mixed(L2, RX, y, mfs, mfs); y += mfs + 1.4
+ACT_TOP = y
 
 # QR codes: filled with horizontal hatching 0.1 mm apart
 HATCH = 0.1
@@ -249,25 +245,37 @@ def qr(svg, x0, y0, size):
                 col += 1
         yy += HATCH
 
-QS = 16.0; GAP = RW - 2 * QS - 4
-qx = (RX + 2, RX + 2 + QS + GAP)
-qr('qr_qiita.svg', qx[0], y, QS)
-qr('qr_discord.svg', qx[1], y, QS)
-y += QS + 0.9
-lfs = 3.0
-y += 0.66 * lfs
-for label, x0 in zip(('Qiita', 'Discord'), qx):
-    latin(label, x0 + (QS - latin_width(label, lfs)) / 2, y, lfs)
-QR_BOTTOM = y
-
 # URL lines across the whole width at the bottom
 U1, U2 = 'https://qiita.com/organizations/akb-robot', 'https://discord.com/invite/bqVJS2S'
 ufs = (W - 0.3) / max(latin_width(U1, 1), latin_width(U2, 1))
 ub2 = H - 0.25 * ufs              # room for descenders (p, y, q, /)
 ub1 = ub2 - 1.45 * ufs
-assert ub1 - 0.75 * ufs > QR_BOTTOM + 0.8, (ub1, QR_BOTTOM)
 latin(U1, 0, ub1, ufs)
 latin(U2, 0, ub2, ufs)
+
+# QR codes (16 mm with a 4-module quiet zone) and their labels, as low as
+# the URL lines allow
+QS = 16.0; GAP = RW - 2 * QS - 4
+QZ = QS * 4 / 37                  # quiet zone: blank paper
+lfs = 3.0
+lb = ub1 - 0.75 * ufs - 1.0       # label baseline
+qy = lb - 0.66 * lfs - 0.9 - (QS - QZ)
+qx = (RX + 2, RX + 2 + QS + GAP)
+qr('qr_qiita.svg', qx[0], qy, QS)
+qr('qr_discord.svg', qx[1], qy, QS)
+for label, x0 in zip(('Qiita', 'Discord'), qx):
+    latin(label, x0 + (QS - latin_width(label, lfs)) / 2, lb, lfs)
+
+# Activity, three lines filling the column between AKBROBOT and the QR codes
+LINES = ('STEM、教育、メイカーズや', 'ライフハック、ものづくり', 'ビジネスの活動をしています')
+PITCH = 1.25
+room = qy + QZ - 1.2 - ACT_TOP
+mfs = min(RW / max(mixed_width(t, 1) for t in LINES), room / (1 + PITCH * (len(LINES) - 1)))
+y = ACT_TOP
+for t in LINES:
+    mixed(t, RX, y, mfs, mfs); y += mfs * PITCH
+
+print('activity room %.2f mm, used %.2f mm' % (room, mfs * (1 + PITCH * (len(LINES) - 1))))
 print('font sizes: title %.2f mm, AKBROBOT %.2f, activity %.2f, labels %.2f, URL %.2f'
       % (tfs, afs, mfs, lfs, ufs))
 
