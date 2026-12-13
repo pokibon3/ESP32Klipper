@@ -12,8 +12,8 @@
 //     and the button (pause / resume, hold: print PLOTTER_BUTTON_FILE)
 //     (no WiFi: not enough RAM next to the plotter without PSRAM)
 //
-// Startup: storage (/data, microSD) -> WiFi -> printer.cfg -> UI / HTTP
-// server -> MCU.
+// Startup: storage (/data, microSD) -> WiFi (started, not waited for) ->
+// printer.cfg -> HTTP server / UI -> WiFi joined (up to 20 s) -> MCU.
 // When the MCU link shares the console (usbjtag / uart:0), the console is
 // muted while the link runs (tools/sim_bridge.py relays it to the
 // simulated MCU) and the IP address is printed before that.
@@ -271,6 +271,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         }
         bool wifi_ap_mode() override { return wifi::ap_mode(); }
         void wifi_set_ap_mode(bool on) override { wifi::set_ap_mode(on); }
+        bool wifi_qr(kl::WifiQr *q) override { return wifi::qr(q); }
+        void wifi_forget() override { wifi::forget(); }
     };
     static Backend backend(p);
 #else
@@ -322,6 +324,12 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
     button.press = [] { if (mini) mini->press(); };
     button.hold = [] { if (mini) mini->hold(); };
     button.holding = [](float f) { if (mini) mini->holding(f); };
+#if CONFIG_PLOTTER_NETWORK
+    // Held while the board starts: reset the WiFi settings
+    button.boot_holding = [](float f) { if (mini) mini->reset_holding(f); };
+    button.boot_hold = [] { if (mini) mini->reset_hold(); };
+    button.boot_hold_ms = kl::kWifiResetHoldMs;
+#endif
     board::start_ui(
         [] {
             static kl::MiniUi ui(backend, CONFIG_PLOTTER_BUTTON_FILE);
@@ -431,8 +439,9 @@ klippy_task(void *)
     printf("G-code files: %s\n", gcode_dir.c_str());
 #endif
 #if CONFIG_PLOTTER_NETWORK
-    wifi::start(20000);
-    printf("\nESP32Klipper plotter: %s\n", wifi::status().c_str());
+    // Does not wait: the screen comes first (WiFi reset by holding it,
+    // QR codes for the setup)
+    wifi::start();
 #endif
 
     std::string cfg_path = "/data/config/printer.cfg";
@@ -529,6 +538,11 @@ klippy_task(void *)
 #if PLOTTER_SCREEN
     start_screen(p, gcode_dir);
     vTaskDelay(pdMS_TO_TICKS(300)); // first screen drawn before the link
+#endif
+#if CONFIG_PLOTTER_NETWORK
+    // The address in the log before the console may be muted (sim MCU)
+    wifi::wait(20000);
+    printf("\nESP32Klipper plotter: %s\n", wifi::status().c_str());
 #endif
     printf("heap free %u (internal %u)\n",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),

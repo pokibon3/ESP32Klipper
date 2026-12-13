@@ -1,7 +1,8 @@
 // WiFi of the plotter (CoreS3): joins the network saved in NVS (or the one
 // of menuconfig); without one, or when it cannot join, it opens its own
-// access point with a setup page (http://192.168.4.1/wifi) and keeps
-// trying the saved network.  In access point mode the board stays its own
+// access point with a setup page (http://192.168.4.1/wifi, opens by itself
+// on the phone: captive portal) and keeps trying the saved network.  The
+// screen shows QR codes for the phone (wifi::qr).  In access point mode the board stays its own
 // network.  The access point's password is made once per board (shown on
 // the screen and in the log).  The touch screen sets the network through
 // the same functions (System tab -> WiFi).
@@ -17,9 +18,20 @@
 
 namespace wifi {
 
-// Starts WiFi; waits up to wait_ms for an address on the saved network,
-// then opens the setup access point.  True when joined.
-bool start(int wait_ms);
+// Starts WiFi (does not wait): joins the saved network; without one, or
+// when it is not joined 20 s after the start, the setup access point
+// opens.  While that is open the board answers every name (DNS) and sends
+// web requests for other hosts to the setup page (captive portal: the
+// phone opens it by itself after joining).
+void start();
+// Waits up to wait_ms for an address on the network; true when joined
+bool wait(int wait_ms);
+// Forget the saved network (and access point mode; menuconfig's network
+// is not used either): the setup access point opens
+void forget();
+// QR code for the screen: the access point to join (WIFI:...), then the
+// setup page; Mainsail's address once joined
+bool qr(kl::WifiQr *q);
 // Address on the network ("" when not joined)
 std::string ip();
 // Address for Mainsail: ip(), or 192.168.4.1 while the access point is

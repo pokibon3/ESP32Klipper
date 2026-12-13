@@ -21,6 +21,9 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/task.h"
+#include "dhcpserver/dhcpserver.h"
+#include "lwip/sockets.h"
 #include "nvs.h"
 
 namespace wifi {
@@ -38,10 +41,15 @@ const int AP_AFTER_FAILS = 10;
 // After joining, keep the access point this long (the setup page shows
 // the result), then close it
 const uint64_t AP_CLOSE_US = 60 * 1000000ULL;
+// A saved network that cannot be joined this long after start-up: the
+// setup access point opens (and the board keeps trying the network)
+const uint64_t AP_AFTER_US = 20 * 1000000ULL;
+const char *AP_IP = "192.168.4.1";
 
 std::mutex lock;
 EventGroupHandle_t events;
-esp_timer_handle_t retry_timer, close_timer, join_timer;
+esp_timer_handle_t retry_timer, close_timer, join_timer, ap_timer;
+esp_netif_t *ap_netif;
 std::string ssid_, pass_, ip_, ap_name_, ap_pass_;
 bool ap_on_ = false, scanning_ = false, scan_done_ = false;
 // Access point mode: the board is the network (no other network joined)
@@ -57,7 +65,9 @@ load(std::string *ssid, std::string *pass)
         return false;
     char s[33] = "", p[65] = "";
     size_t ls = sizeof(s), lp = sizeof(p);
-    bool ok = nvs_get_str(h, "ssid", s, &ls) == ESP_OK && s[0];
+    // An empty name is saved too (the network was forgotten): then not
+    // menuconfig's network either
+    bool ok = nvs_get_str(h, "ssid", s, &ls) == ESP_OK;
     if (ok && nvs_get_str(h, "pass", p, &lp) != ESP_OK)
         p[0] = 0;
     nvs_close(h);
@@ -147,6 +157,17 @@ open_ap()
     // AP + station: the station scans (network list) and joins
     esp_wifi_set_mode(WIFI_MODE_APSTA);
     esp_wifi_set_config(WIFI_IF_AP, &ac);
+    // The phone asks this board for names (captive portal: the setup
+    // page opens by itself, see dns_task)
+    esp_netif_dns_info_t dns = {};
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    dns.ip.u_addr.ip4.addr = esp_ip4addr_aton(AP_IP);
+    dhcps_offer_t offer = OFFER_DNS;
+    esp_netif_dhcps_stop(ap_netif);
+    esp_netif_dhcps_option(ap_netif, ESP_NETIF_OP_SET,
+                           ESP_NETIF_DOMAIN_NAME_SERVER, &offer, sizeof(offer));
+    esp_netif_set_dns_info(ap_netif, ESP_NETIF_DNS_MAIN, &dns);
+    esp_netif_dhcps_start(ap_netif);
     {
         std::lock_guard<std::mutex> g(lock);
         ap_on_ = true;
@@ -261,6 +282,97 @@ on_event(void *, esp_event_base_t base, int32_t id, void *data)
         }
         retry(nullptr);
     }
+}
+
+// Saved network not joined some time after start-up: setup access point
+void
+ap_after_start(void *)
+{
+    bool open;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        open = ip_.empty() && !ap_on_;
+    }
+    if (open) {
+        open_ap();
+        scan_start(); // ready for the setup page
+    }
+}
+
+// Setup access point open (not in access point mode): captive portal
+bool
+captive()
+{
+    std::lock_guard<std::mutex> g(lock);
+    return ap_on_ && !ap_mode_;
+}
+
+// DNS server for the captive portal: while the setup access point is
+// open, every name is this board (type A; other types get no answer).
+// The phone's "is there internet" check then reaches http_hook, which
+// sends it to the setup page, and the phone opens that page by itself.
+void
+dns_task(void *)
+{
+    int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    sockaddr_in a = {};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(53);
+    a.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (s < 0 || bind(s, (sockaddr *)&a, sizeof(a)) != 0) {
+        ESP_LOGW(TAG, "DNS server: no socket");
+        vTaskDelete(nullptr);
+        return;
+    }
+    static uint8_t buf[512];
+    for (;;) {
+        sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        int n = recvfrom(s, buf, sizeof(buf), 0, (sockaddr *)&from, &fl);
+        if (n < 12 || (buf[2] & 0x80) || buf[4] != 0 || buf[5] != 1
+            || !captive())
+            continue; // an answer, not one question, or not now
+        // The question: labels, then type and class
+        int p = 12;
+        while (p < n && buf[p] && !(buf[p] & 0xC0))
+            p += buf[p] + 1;
+        if (p + 5 > n || buf[p])
+            continue;
+        p++;
+        bool type_a = buf[p] == 0 && buf[p + 1] == 1 && buf[p + 2] == 0
+                      && buf[p + 3] == 1;
+        p += 4;
+        if (p + 16 > (int)sizeof(buf))
+            continue;
+        buf[2] = 0x84 | (buf[2] & 0x79); // answer, authoritative, RD kept
+        buf[3] = 0x80;                   // recursion available, no error
+        buf[6] = 0;
+        buf[7] = type_a ? 1 : 0;
+        memset(buf + 8, 0, 4); // no other records (EDNS dropped)
+        if (type_a) {
+            const uint8_t ans[] = {0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 1, // TTL 1 s
+                                   0, 4, 192, 168, 4, 1};
+            memcpy(buf + p, ans, sizeof(ans));
+            p += sizeof(ans);
+        }
+        sendto(s, buf, p, 0, (sockaddr *)&from, fl);
+    }
+}
+
+// The request came in on the access point (not the network joined)
+bool
+from_ap(httpd_req_t *req)
+{
+    sockaddr_in6 a = {};
+    socklen_t al = sizeof(a);
+    if (getsockname(httpd_req_to_sockfd(req), (sockaddr *)&a, &al) != 0)
+        return false;
+    uint32_t ip;
+    if (a.sin6_family == AF_INET)
+        ip = ((sockaddr_in *)&a)->sin_addr.s_addr;
+    else // IPv4 mapped
+        memcpy(&ip, &a.sin6_addr.s6_addr[12], 4);
+    return ip == esp_ip4addr_aton(AP_IP);
 }
 
 void
@@ -429,15 +541,15 @@ post_page(httpd_req_t *req)
 
 } // namespace
 
-bool
-start(int wait_ms)
+void
+start()
 {
     events = xEventGroupCreate();
     esp_netif_init();
     esp_event_loop_create_default();
     esp_netif_t *sta = esp_netif_create_default_wifi_sta();
     esp_netif_set_hostname(sta, CONFIG_PLOTTER_HOSTNAME);
-    esp_netif_create_default_wifi_ap();
+    ap_netif = esp_netif_create_default_wifi_ap();
     wifi_init_config_t ic = WIFI_INIT_CONFIG_DEFAULT();
     esp_wifi_init(&ic);
     esp_wifi_set_storage(WIFI_STORAGE_RAM); // our own NVS keys instead
@@ -454,6 +566,10 @@ start(int wait_ms)
     ta.callback = join_now;
     ta.name = "wifi_join";
     esp_timer_create(&ta, &join_timer);
+    ta.callback = ap_after_start;
+    ta.name = "wifi_ap_after";
+    esp_timer_create(&ta, &ap_timer);
+    xTaskCreate(dns_task, "dns", 3072, nullptr, 2, nullptr);
 
     if (!load(&ssid_, &pass_)) {
         ssid_ = CONFIG_PLOTTER_WIFI_SSID;
@@ -465,20 +581,126 @@ start(int wait_ms)
     // Keep latency low for the WebSocket (no modem sleep)
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_start();
-    if (ap_mode_) {
-        open_ap();
-        scan_start();
-        return false;
-    }
-    bool joined = false;
-    if (!ssid_.empty())
-        joined = xEventGroupWaitBits(events, 1, pdFALSE, pdTRUE,
-                                     pdMS_TO_TICKS(wait_ms)) & 1;
-    if (!joined) {
+    if (ap_mode_ || ssid_.empty()) {
+        // Access point mode, or no network saved: the access point now
+        ESP_LOGW(TAG, "%s", ap_mode_ ? "access point mode" : "no network saved");
         open_ap();
         scan_start(); // ready for the setup page
+        return;
     }
-    return joined;
+    esp_timer_start_once(ap_timer, AP_AFTER_US);
+}
+
+bool
+wait(int wait_ms)
+{
+    if (!events)
+        return false;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        if (ap_mode_ || ssid_.empty())
+            return false; // nothing to join
+    }
+    return xEventGroupWaitBits(events, 1, pdFALSE, pdTRUE,
+                               pdMS_TO_TICKS(wait_ms)) & 1;
+}
+
+void
+forget()
+{
+    if (!events)
+        return;
+    save("", "");
+    save_mode(false);
+    {
+        std::lock_guard<std::mutex> g(lock);
+        ssid_.clear();
+        pass_.clear();
+        fails_ = 0;
+        ap_mode_ = false;
+    }
+    ESP_LOGW(TAG, "saved network forgotten");
+    for (auto t : {retry_timer, close_timer, join_timer, ap_timer})
+        esp_timer_stop(t);
+    esp_wifi_disconnect();
+    apply_sta_config();
+    open_ap();
+    scan_start();
+}
+
+namespace {
+// Text in a WIFI: QR code: \ ; , : " escaped
+std::string
+qr_escape(const std::string &s)
+{
+    std::string o;
+    for (char c : s) {
+        if (strchr("\\;,:\"", c))
+            o += '\\';
+        o += c;
+    }
+    return o;
+}
+} // namespace
+
+bool
+qr(kl::WifiQr *q)
+{
+    if (!events)
+        return false;
+    std::string name, pass, ip, ssid;
+    bool ap_on, apm;
+    {
+        std::lock_guard<std::mutex> g(lock);
+        name = ap_name_;
+        pass = ap_pass_;
+        ip = ip_;
+        ssid = ssid_;
+        ap_on = ap_on_;
+        apm = ap_mode_;
+    }
+    // Phones on the access point: past step 1
+    int clients = 0;
+    wifi_sta_list_t l;
+    if (ap_on && esp_wifi_ap_get_sta_list(&l) == ESP_OK)
+        clients = l.num;
+    std::string join = "WIFI:T:WPA;S:" + qr_escape(name) + ";P:"
+                       + qr_escape(pass) + ";;";
+    std::string ap_url = std::string("http://") + AP_IP + "/";
+    *q = kl::WifiQr();
+    if (!ip.empty()) {
+        q->title = "Mainsail";
+        q->text = "http://" + ip + "/";
+        q->lines = {q->text, "WiFi: " + ssid};
+    } else if (apm) {
+        if (!clients) {
+            q->title = "Join WiFi";
+            q->text = join;
+            q->lines = {name, "Password: " + pass, "Mainsail: " + ap_url};
+        } else {
+            q->title = "Mainsail";
+            q->text = ap_url;
+            q->lines = {ap_url, "WiFi: " + name};
+        }
+    } else if (ap_on) {
+        q->setup = true;
+        if (!clients) {
+            q->title = "1/2 Join WiFi";
+            q->text = join;
+            q->lines = {"Scan with the phone's camera", name,
+                        "Password: " + pass};
+        } else {
+            q->title = "2/2 Setup page";
+            q->text = ap_url + "wifi";
+            q->lines = {"Choose your WiFi on the page that opens (or scan "
+                        "this code)",
+                        q->text};
+        }
+    } else {
+        q->title = "Connecting";
+        q->lines = {"WiFi: " + ssid};
+    }
+    return true;
 }
 
 std::string
@@ -624,6 +846,23 @@ bool
 http_hook(httpd_req_t *req, esp_err_t *ret)
 {
     const char *uri = req->uri;
+    // Captive portal: on the setup access point, a request for another
+    // host (the phone's internet check, see dns_task) goes to the setup page
+    if (captive() && from_ap(req)) {
+        char host[64] = "";
+        esp_err_t e = httpd_req_get_hdr_value_str(req, "Host", host,
+                                                  sizeof(host));
+        char *colon = strchr(host, ':');
+        if (colon)
+            *colon = 0;
+        if ((e == ESP_OK && strcmp(host, AP_IP) != 0)
+            || e == ESP_ERR_HTTPD_RESULT_TRUNC) {
+            httpd_resp_set_status(req, "302 Found");
+            httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/wifi");
+            *ret = httpd_resp_send(req, nullptr, 0);
+            return true;
+        }
+    }
     bool wifi_page = strncmp(uri, "/wifi", 5) == 0
                      && (uri[5] == 0 || uri[5] == '?');
     if (!wifi_page) {

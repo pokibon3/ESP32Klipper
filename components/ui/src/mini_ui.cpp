@@ -88,6 +88,9 @@ struct MiniUi::Widgets {
     uint32_t msg_until = 0;
     lv_obj_t *face = nullptr, *eye[2] = {nullptr, nullptr}, *mouth = nullptr;
     lv_timer_t *face_timer = nullptr;
+    // QR code for the phone (setup access point)
+    lv_obj_t *qr = nullptr, *qr_code = nullptr, *qr_label = nullptr;
+    std::string qr_text;
 };
 
 MiniUi::MiniUi(UiBackend &backend, std::string button_file)
@@ -199,6 +202,26 @@ MiniUi::create()
     set_visible(w_->face, false);
     w_->face_timer = lv_timer_create(on_face_timer, 50, this);
     lv_timer_pause(w_->face_timer);
+
+    // QR code (white, the whole screen; one line of text under it), over
+    // the face
+    w_->qr = lv_obj_create(scr);
+    lv_obj_remove_style_all(w_->qr);
+    lv_obj_set_size(w_->qr, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_style_bg_color(w_->qr, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(w_->qr, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(w_->qr, LV_OBJ_FLAG_SCROLLABLE);
+    w_->qr_code = lv_qrcode_create(w_->qr, LV_VER_RES - 16, lv_color_black(),
+                                   lv_color_white());
+    lv_obj_align(w_->qr_code, LV_ALIGN_TOP_MID, 0, 0);
+    w_->qr_label = lv_label_create(w_->qr);
+    lv_obj_set_style_text_color(w_->qr_label, lv_color_black(), 0);
+    lv_obj_set_width(w_->qr_label, LV_HOR_RES);
+    lv_obj_set_style_text_align(w_->qr_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(w_->qr_label, LV_LABEL_LONG_DOT);
+    lv_obj_align(w_->qr_label, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_label_set_text(w_->qr_label, "");
+    set_visible(w_->qr, false);
 
     timer_ = lv_timer_create(on_timer, kUpdateMs, this);
     update();
@@ -383,7 +406,28 @@ MiniUi::apply(const PrinterSnapshot &s)
 
     // Idle: the face, unless the status was asked for
     idle_ = s.ready && !printing && !paused && !s.busy && !s.queued;
-    show_face(idle_ && (int32_t)(lv_tick_get() - info_until_) >= 0);
+    bool asked = (int32_t)(lv_tick_get() - info_until_) < 0;
+    show_face(idle_ && !asked);
+
+    // Setup access point open (no network): the QR code for the phone,
+    // over the face, unless a job runs or the status was asked for
+    WifiQr q;
+    bool qr = backend_.wifi_qr(&q) && q.setup && !q.text.empty() && !printing
+              && !paused && !asked;
+    if (qr && q.text != w_->qr_text) {
+        w_->qr_text = q.text;
+        lv_qrcode_update(w_->qr_code, q.text.data(), q.text.size());
+    }
+    if (qr)
+        set_text(w_->qr_label, q.title.c_str());
+    if (qr && lv_obj_has_flag(w_->qr, LV_OBJ_FLAG_HIDDEN)) {
+        set_visible(w_->qr, true);
+        lv_obj_move_foreground(w_->qr);
+        lv_obj_move_foreground(w_->msg);
+        lv_obj_move_foreground(w_->hold_bar);
+    } else if (!qr) {
+        set_visible(w_->qr, false);
+    }
 
     // What the button does now
     std::string hint;
@@ -416,6 +460,10 @@ MiniUi::press()
     } else if (ps == "paused") {
         backend_.run_gcode("RESUME");
         flash("Resume", 0x1b5e20);
+    } else if (!lv_obj_has_flag(w_->qr, LV_OBJ_FLAG_HIDDEN)) {
+        // QR code: the status (access point name, password) for a while
+        info_until_ = lv_tick_get() + kInfoMs;
+        apply(snap_);
     } else if (idle_) {
         // Status (address etc.) for a while, or back to the face
         bool face = !lv_obj_has_flag(w_->face, LV_OBJ_FLAG_HIDDEN);
@@ -461,6 +509,42 @@ MiniUi::holding(float fraction)
                          LV_ANIM_OFF);
         lv_obj_move_foreground(w_->hold_bar);
     }
+}
+
+void
+MiniUi::reset_holding(float fraction)
+{
+    if (fraction < 0.f) {
+        // Let go before the time: nothing changes
+        set_visible(w_->msg, false);
+        set_visible(w_->hold_bar, false);
+        lv_obj_set_style_bg_color(w_->hold_bar,
+                                  lv_palette_main(LV_PALETTE_AMBER),
+                                  LV_PART_INDICATOR);
+        return;
+    }
+    set_text(w_->msg, "Keep holding: reset WiFi");
+    lv_obj_set_style_bg_color(w_->msg, lv_color_hex(0xb71c1c), 0);
+    set_visible(w_->msg, true);
+    lv_obj_move_foreground(w_->msg);
+    w_->msg_until = lv_tick_get() + kFlashMs;
+    lv_obj_set_style_bg_color(w_->hold_bar, lv_palette_main(LV_PALETTE_RED),
+                              LV_PART_INDICATOR);
+    lv_bar_set_value(w_->hold_bar,
+                     (int32_t)(fraction > 1.f ? 100 : fraction * 100.f),
+                     LV_ANIM_OFF);
+    set_visible(w_->hold_bar, true);
+    lv_obj_move_foreground(w_->hold_bar);
+}
+
+void
+MiniUi::reset_hold()
+{
+    backend_.wifi_forget();
+    set_visible(w_->hold_bar, false);
+    lv_obj_set_style_bg_color(w_->hold_bar, lv_palette_main(LV_PALETTE_AMBER),
+                              LV_PART_INDICATOR);
+    flash("WiFi settings erased", 0x1b5e20);
 }
 
 } // namespace kl

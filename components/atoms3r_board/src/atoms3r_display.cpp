@@ -300,10 +300,41 @@ wait_cb(lv_disp_drv_t *)
 void
 poll_button()
 {
-    static bool down = false, held = false;
+    static bool down = false, held = false, first = true;
+    // 1: held since the board started, 2: its time reached
+    static int boot = 0;
     static int64_t t_down;
     bool now = gpio_get_level(BUTTON) == 0;
     int64_t t = esp_timer_get_time();
+    if (first) {
+        first = false;
+        printf("atoms3r: button %s at start\n", now ? "held" : "not held");
+        if (now) {
+            boot = 1;
+            t_down = t;
+        }
+    }
+    if (boot) {
+        if (!now) {
+            if (boot == 1 && button.boot_holding)
+                button.boot_holding(-1.f);
+            printf("atoms3r: button let go after %d ms (start-up hold)\n",
+                   (int)((t - t_down) / 1000));
+            boot = 0; // this press does nothing else
+            return;
+        }
+        if (boot == 1) {
+            float f = (float)(t - t_down) / (button.boot_hold_ms * 1000.f);
+            if (button.boot_holding)
+                button.boot_holding(f > 1.f ? 1.f : f);
+            if (f >= 1.f) {
+                boot = 2;
+                if (button.boot_hold)
+                    button.boot_hold();
+            }
+        }
+        return;
+    }
     if (now && !down) {
         down = true;
         held = false;

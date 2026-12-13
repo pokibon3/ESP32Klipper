@@ -155,6 +155,34 @@ public:
             return {"ESP32Klipper-3D8C", "pw k7mq2xht"};
         return {"192.168.1.217", "home-network"};
     }
+    // QR code: 0 none, 1 setup step 1, 2 setup step 2, 3 joined
+    int qr_stage = 0;
+    bool wifi_qr(kl::WifiQr *q) override {
+        *q = kl::WifiQr();
+        switch (qr_stage) {
+        case 1:
+            q->setup = true;
+            q->title = "1/2 Join WiFi";
+            q->text = "WIFI:T:WPA;S:ESP32Klipper-3D8C;P:k7mq2xht;;";
+            q->lines = {"Scan with the phone's camera", "ESP32Klipper-3D8C",
+                        "Password: k7mq2xht"};
+            return true;
+        case 2:
+            q->setup = true;
+            q->title = "2/2 Setup page";
+            q->text = "http://192.168.4.1/wifi";
+            q->lines = {"Choose your WiFi on the page that opens (or scan "
+                        "this code)",
+                        q->text};
+            return true;
+        case 3:
+            q->title = "Mainsail";
+            q->text = "http://192.168.1.217/";
+            q->lines = {q->text, "WiFi: home-network"};
+            return true;
+        }
+        return false;
+    }
 };
 
 void
@@ -235,6 +263,28 @@ mini_screens(FakeBackend &be, const std::string &out)
     ui.update();
     render();
     write_png(out + "/m7_shutdown.png");
+
+    // Setup access point: QR codes; WiFi reset at start-up
+    s.ready = true;
+    s.state_message = "";
+    be.qr_stage = 1;
+    be.changed();
+    ui.update();
+    ui.update();
+    render();
+    write_png(out + "/m8_qr_join.png");
+    be.qr_stage = 2;
+    be.changed();
+    ui.update();
+    ui.update();
+    render();
+    write_png(out + "/m8b_qr_page.png");
+    ui.reset_holding(0.5f);
+    render();
+    write_png(out + "/m9_reset_holding.png");
+    ui.reset_hold();
+    render();
+    write_png(out + "/m9b_reset_done.png");
     for (auto &r : be.ran)
         printf("ran: %s\n", r.c_str());
     return 0;
@@ -380,5 +430,29 @@ main(int argc, char **argv)
     ui.update();
     render();
     write_png(out + "/8_shutdown.png");
+
+    // QR codes: setup access point (opens by itself), then joined
+    s.ready = true;
+    s.state_message = "";
+    be.qr_stage = 1;
+    be.changed();
+    ui.update();
+    render();
+    write_png(out + "/9_qr_join.png");
+    be.qr_stage = 2;
+    ui.update();
+    render();
+    write_png(out + "/9b_qr_page.png");
+    be.qr_stage = 3;
+    ui.update();
+    render();
+    write_png(out + "/9c_qr_mainsail.png");
+    ui.close_qr();
+    ui.show_reset_hold(0.4f);
+    render();
+    write_png(out + "/9d_reset_holding.png");
+    ui.show_reset_hold(1.f);
+    render();
+    write_png(out + "/9e_reset_done.png");
     return 0;
 }

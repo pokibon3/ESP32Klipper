@@ -31,6 +31,17 @@ struct WifiNetwork {
     bool secure = false;
 };
 
+// QR code for the phone, by the WiFi state: the access point to join
+// (WIFI:... code), then the setup page, or Mainsail's address
+struct WifiQr {
+    std::string text;               // QR code contents ("" = none)
+    std::string title;              // one short line
+    std::vector<std::string> lines; // what the code says, in words
+    // The setup access point is open and no network joined: the screen
+    // shows the code by itself
+    bool setup = false;
+};
+
 class UiBackend {
 public:
     virtual ~UiBackend() = default;
@@ -71,7 +82,16 @@ public:
     // Access point mode (the board is its own network; saved)
     virtual bool wifi_ap_mode() { return false; }
     virtual void wifi_set_ap_mode(bool on) {}
+    // QR code to show (false: none)
+    virtual bool wifi_qr(WifiQr *) { return false; }
+    // Forget the saved network (and access point mode): the setup access
+    // point opens
+    virtual void wifi_forget() {}
 };
+
+// Hold to reset the WiFi settings: touching the screen (or holding the
+// button) while the board starts, for this long
+constexpr uint32_t kWifiResetHoldMs = 5000;
 
 // Backend on a Printer in the same process
 class PrinterUiBackend : public UiBackend {
@@ -137,6 +157,12 @@ public:
     void show_wifi();
     void show_wifi_password(const std::string &ssid);
     void close_wifi();
+    // QR code page (opens by itself while the setup access point is open)
+    void show_qr();
+    void close_qr();
+    // WiFi reset by holding the screen at start-up: the page while held
+    // (also used by the host screenshot tool)
+    void show_reset_hold(float fraction);
 
 private:
     struct Widgets;
@@ -176,6 +202,13 @@ private:
     void set_speed(double percent);
     void update_wifi();
     void fill_wifi_list();
+    void update_qr();
+    bool qr_setup_ = false; // last WifiQr::setup (opens the page on a rise)
+    uint32_t reset_t0_ = 0; // start-up hold: when it was first seen
+    int reset_state_ = 0;   // 0 none, 1 holding, 2 done (until released)
+    _lv_timer_t *reset_timer_ = nullptr;
+    void check_reset_hold();
+    static void on_reset_timer(_lv_timer_t *t);
     void show_error(const std::string &msg);
     void apply(const PrinterSnapshot &s);
     void jog(char axis, double dir);

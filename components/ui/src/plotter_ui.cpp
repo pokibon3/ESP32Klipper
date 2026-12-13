@@ -214,6 +214,13 @@ struct PlotterUi::Widgets {
     lv_obj_t *wifi_ap_btn = nullptr;
     int wifi_ap_shown = -1; // AP mode shown on wifi_ap_btn
     lv_obj_t *pw_page = nullptr, *pw_text = nullptr;
+    // QR code page
+    lv_obj_t *qr_page = nullptr, *qr_code = nullptr, *qr_title = nullptr;
+    lv_obj_t *qr_lines = nullptr;
+    std::string qr_text; // in qr_code
+    // WiFi reset (screen held at start-up)
+    lv_obj_t *reset_page = nullptr, *reset_label = nullptr;
+    lv_obj_t *reset_bar = nullptr;
     // error toast
     lv_obj_t *toast = nullptr, *toast_label = nullptr;
     lv_timer_t *toast_timer = nullptr;
@@ -271,6 +278,8 @@ PlotterUi::~PlotterUi()
         lv_timer_del(timer_);
     if (w_->toast_timer)
         lv_timer_del(w_->toast_timer);
+    if (reset_timer_)
+        lv_timer_del(reset_timer_);
     delete w_;
 }
 
@@ -353,6 +362,22 @@ PlotterUi::create()
 
     timer_ = lv_timer_create(on_timer, kUpdateMs, this);
     update();
+
+    // Screen touched while the board starts: hold to reset the WiFi
+    // settings.  The page is there before LVGL first reads the touch, so
+    // the touch lands on it (no button below is pressed).
+    lv_indev_t *in = lv_indev_get_next(nullptr);
+    if (backend_.wifi_supported() && in
+        && in->driver->type == LV_INDEV_TYPE_POINTER && in->driver->read_cb) {
+        lv_indev_data_t d = {};
+        in->driver->read_cb(in->driver, &d);
+        if (d.state == LV_INDEV_STATE_PR) {
+            reset_state_ = 1;
+            reset_t0_ = lv_tick_get();
+            show_reset_hold(0.f);
+            reset_timer_ = lv_timer_create(on_reset_timer, 100, this);
+        }
+    }
 }
 
 void
@@ -906,6 +931,17 @@ PlotterUi::show_wifi()
                                   L->page_btn_h);
     lv_obj_align(w_->wifi_ap_btn, LV_ALIGN_TOP_RIGHT,
                  -L->close_w - L->scan_w - 12, 0);
+    // QR code for the phone
+    lv_obj_t *qr = make_button(pg, "QR", lv_palette_main(LV_PALETTE_INDIGO),
+                               L->close_w, L->page_btn_h);
+    lv_obj_align(qr, LV_ALIGN_TOP_RIGHT,
+                 -L->close_w - L->scan_w - L->ap_w - 18, 0);
+    lv_obj_add_event_cb(
+        qr,
+        [](lv_event_t *e) {
+            ((PlotterUi *)lv_event_get_user_data(e))->show_qr();
+        },
+        LV_EVENT_CLICKED, this);
     w_->wifi_ap_shown = -1;
     lv_obj_add_event_cb(
         w_->wifi_ap_btn,
@@ -996,6 +1032,20 @@ PlotterUi::fill_wifi_list()
             },
             LV_EVENT_CLICKED, this);
     }
+    // Last: forget the saved network
+    lv_obj_t *f = lv_list_add_btn(w_->wifi_list, LV_SYMBOL_TRASH,
+                                  "Forget saved WiFi");
+    lv_obj_set_style_text_color(f, lv_palette_lighten(LV_PALETTE_RED, 2), 0);
+    lv_obj_add_event_cb(
+        f,
+        [](lv_event_t *e) {
+            auto *self = (PlotterUi *)lv_event_get_user_data(e);
+            self->confirm("Forget WiFi?",
+                          "Erase the saved network. The board opens its "
+                          "setup access point (QR code on the screen).",
+                          "Forget", [self] { self->backend_.wifi_forget(); });
+        },
+        LV_EVENT_CLICKED, this);
 }
 
 void
@@ -1079,6 +1129,163 @@ PlotterUi::close_wifi()
         w_->wifi_ap_btn = nullptr;
     }
     wifi_scanning_ = false;
+}
+
+/****************************************************************
+ * QR code page, WiFi reset at start-up
+ ****************************************************************/
+
+void
+PlotterUi::show_qr()
+{
+    if (w_->qr_page)
+        return;
+    lv_obj_t *pg = make_page();
+    w_->qr_page = pg;
+    // QR code on the left (white, with its quiet zone), text on the right
+    int qs = LV_VER_RES * 3 / 5;
+    lv_obj_t *box = plain_container(pg);
+    lv_obj_set_size(box, qs + 12, qs + 12);
+    lv_obj_set_style_bg_color(box, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(box, 6, 0);
+    lv_obj_align(box, LV_ALIGN_LEFT_MID, 0, 0);
+    w_->qr_code = lv_qrcode_create(box, qs, lv_color_black(), lv_color_white());
+    lv_obj_center(w_->qr_code);
+    w_->qr_text.clear();
+    lv_obj_t *close = make_button(pg, LV_SYMBOL_CLOSE,
+                                  lv_palette_main(LV_PALETTE_GREY),
+                                  L->close_w, L->page_btn_h);
+    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_add_event_cb(
+        close,
+        [](lv_event_t *e) {
+            ((PlotterUi *)lv_event_get_user_data(e))->close_qr();
+        },
+        LV_EVENT_CLICKED, this);
+    int x = qs + 12 + 8;
+    int tw = LV_HOR_RES - 2 * L->pad - x;
+    w_->qr_title = lv_label_create(pg);
+    lv_obj_set_style_text_font(w_->qr_title, L->font_title, 0);
+    lv_obj_set_width(w_->qr_title, tw);
+    lv_label_set_long_mode(w_->qr_title, LV_LABEL_LONG_WRAP);
+    lv_obj_set_pos(w_->qr_title, x, L->page_btn_h + 6);
+    lv_label_set_text(w_->qr_title, "");
+    w_->qr_lines = lv_label_create(pg);
+    lv_obj_set_style_text_font(w_->qr_lines, L->font_small, 0);
+    lv_obj_set_width(w_->qr_lines, tw);
+    lv_label_set_long_mode(w_->qr_lines, LV_LABEL_LONG_WRAP);
+    lv_obj_align_to(w_->qr_lines, w_->qr_title, LV_ALIGN_OUT_BOTTOM_LEFT, 0,
+                    6);
+    lv_label_set_text(w_->qr_lines, "");
+    update_qr();
+}
+
+void
+PlotterUi::close_qr()
+{
+    if (w_->qr_page) {
+        lv_obj_del_async(w_->qr_page);
+        w_->qr_page = nullptr;
+        w_->qr_code = nullptr;
+    }
+}
+
+void
+PlotterUi::update_qr()
+{
+    WifiQr q;
+    if (!backend_.wifi_qr(&q))
+        q = WifiQr();
+    // Setup access point just opened (no network): show the code, unless
+    // a job runs (the page would cover Pause) or the screen is held
+    if (reset_state_ == 0) {
+        const std::string &ps = snap_.print.state;
+        if (q.setup && !qr_setup_ && ps != "printing" && ps != "paused")
+            show_qr();
+        qr_setup_ = q.setup;
+    }
+    if (!w_->qr_page)
+        return;
+    if (q.text != w_->qr_text) {
+        w_->qr_text = q.text;
+        if (q.text.empty())
+            lv_canvas_fill_bg(w_->qr_code, lv_color_white(), LV_OPA_COVER);
+        else
+            lv_qrcode_update(w_->qr_code, q.text.data(), q.text.size());
+    }
+    set_text(w_->qr_title, q.title.c_str());
+    std::string t;
+    for (const auto &l : q.lines)
+        t += (t.empty() ? "" : "\n") + l;
+    set_text(w_->qr_lines, t.c_str());
+    lv_obj_align_to(w_->qr_lines, w_->qr_title, LV_ALIGN_OUT_BOTTOM_LEFT, 0,
+                    6);
+}
+
+void
+PlotterUi::show_reset_hold(float fraction)
+{
+    if (!w_->reset_page) {
+        lv_obj_t *pg = make_page();
+        w_->reset_page = pg;
+        lv_obj_t *title = lv_label_create(pg);
+        lv_obj_set_style_text_font(title, L->font_title, 0);
+        lv_label_set_text(title, LV_SYMBOL_WIFI "  Reset WiFi");
+        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, L->pad);
+        w_->reset_label = lv_label_create(pg);
+        lv_obj_set_width(w_->reset_label, lv_pct(90));
+        lv_label_set_long_mode(w_->reset_label, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(w_->reset_label, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(w_->reset_label, LV_ALIGN_CENTER, 0, -L->btn_h / 2);
+        w_->reset_bar = lv_bar_create(pg);
+        lv_obj_set_size(w_->reset_bar, lv_pct(80), L->speed_h / 2);
+        lv_obj_align(w_->reset_bar, LV_ALIGN_BOTTOM_MID, 0, -L->btn_h);
+        lv_bar_set_range(w_->reset_bar, 0, 100);
+    }
+    bool done = fraction >= 1.f;
+    set_text(w_->reset_label,
+             done ? "WiFi settings erased.\nLet go of the screen."
+                  : "Keep touching the screen to erase the saved WiFi "
+                    "network.\nLet go to cancel.");
+    lv_bar_set_value(w_->reset_bar, done ? 100 : (int32_t)(fraction * 100.f),
+                     LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(w_->reset_bar,
+                              lv_palette_main(done ? LV_PALETTE_GREEN
+                                                   : LV_PALETTE_RED),
+                              LV_PART_INDICATOR);
+}
+
+void
+PlotterUi::on_reset_timer(lv_timer_t *t)
+{
+    ((PlotterUi *)t->user_data)->check_reset_hold();
+}
+
+void
+PlotterUi::check_reset_hold()
+{
+    lv_indev_t *in = lv_indev_get_next(nullptr);
+    bool held = in && in->proc.state == LV_INDEV_STATE_PR;
+    if (held && reset_state_ == 1) {
+        float f = (float)(lv_tick_get() - reset_t0_) / kWifiResetHoldMs;
+        if (f >= 1.f) {
+            backend_.wifi_forget();
+            reset_state_ = 2;
+        }
+        show_reset_hold(f);
+        return;
+    }
+    if (held)
+        return; // erased: wait for the finger to go
+    // Let go (before the time: nothing changes)
+    if (w_->reset_page) {
+        lv_obj_del_async(w_->reset_page);
+        w_->reset_page = nullptr;
+    }
+    reset_state_ = 0;
+    lv_timer_del(reset_timer_);
+    reset_timer_ = nullptr;
 }
 
 void
@@ -1221,6 +1428,8 @@ PlotterUi::update()
     PrinterSnapshot s = backend_.snapshot();
     if (w_->wifi_page)
         update_wifi();
+    if (backend_.wifi_supported())
+        update_qr();
     // System tab: once a second while shown (memory, uptime change)
     if (++ticks_ % 2 == 0 && w_->tabview
         && lv_tabview_get_tab_act(w_->tabview) == TAB_SYSTEM)

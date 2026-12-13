@@ -8,6 +8,10 @@
 //   idle:      hold = print the button file (PLOTTER_BUTTON_FILE),
 //              press = show the status for a while
 //   shutdown:  hold = restart (FIRMWARE_RESTART)
+//   held while the board starts (5 s): reset the WiFi settings
+//
+// While the setup access point is open (no network joined) the screen
+// shows the QR code for the phone (press: the status for a while).
 //
 // While idle the screen shows a face in the style of Stack-chan
 // (m5stack-avatar: two round eyes and a mouth) that blinks; the mouth
@@ -41,6 +45,11 @@ public:
     void hold();
     // While the button is held: 0 (none) .. 1 (hold reached); shows a bar
     void holding(float fraction);
+    // Button held while the board starts: reset the WiFi settings after
+    // kWifiResetHoldMs.  reset_holding: 0..1 while held, < 0 let go early;
+    // reset_hold: the time is reached (erases the saved network)
+    void reset_holding(float fraction);
+    void reset_hold();
 
 private:
     struct Widgets;

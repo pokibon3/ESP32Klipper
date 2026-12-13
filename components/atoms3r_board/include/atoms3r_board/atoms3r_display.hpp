@@ -27,10 +27,15 @@ struct UiTaskConfig {
 
 // Button events, called in the LVGL task: press (released before the hold
 // time), hold (once, when the hold time is reached), holding (0..1 while
-// held, 0 when released)
+// held, 0 when released).  Held already when the board starts: none of
+// those for that press, but boot_holding (0..1 over boot_hold_ms, < 0 when
+// let go before) and boot_hold (once, when boot_hold_ms is reached).
 struct Button {
     std::function<void()> press, hold;
     std::function<void(float)> holding;
+    std::function<void(float)> boot_holding;
+    std::function<void()> boot_hold;
+    uint32_t boot_hold_ms = 5000;
 };
 
 // Start LVGL with the display and the button in a new task; build() runs
