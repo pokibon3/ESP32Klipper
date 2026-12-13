@@ -171,9 +171,9 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 1. WiFi につながらないと、本体が設定用アクセスポイント `ESP32Klipper-XXXX` を開き、画面に QR コードを出す（CoreS3 と JC3248W535 は自動で開くページ、AtomS3R は顔の代わり）
 2. スマホのカメラで QR コードを読むと、そのアクセスポイントにつながる
 3. つながると設定ページ（`http://192.168.4.1/wifi`）が自動で開く（キャプティブポータル、iPhone で確認）。開かないときは画面が 2 つ目の QR コード（設定ページの URL）に変わるので、それを読む
-4. 一覧から WiFi を選んでパスワードを入れる。つながると 1 分後にアクセスポイントは閉じる
+4. 一覧から WiFi を選んでパスワードを入れる。つながると 1 分後にアクセスポイントは閉じる（開いたままにもできる。下記）
 
-設定用アクセスポイントは、保存した WiFi が無いとき（すぐ）、起動から 20 秒つながらないとき、動作中に 10 回続けて失敗したときに出ます。開いている間も保存した WiFi へは 30 秒ごとにつなぎ直しを試します。WiFi につながった後の QR コードは Mainsail の URL です。
+設定用アクセスポイントは、保存した WiFi が無いとき（すぐ）、起動から 20 秒つながらないとき、動作中に 10 回続けて失敗したときに出ます。開いている間も保存した WiFi へは 30 秒ごとにつなぎ直しを試します。前につながったチャンネルを覚えていて、アクセスポイントにスマホがいる間はそのチャンネルだけを探すので、つなぎ直しでスマホが切れません。WiFi につながった後の QR コードは Mainsail の URL です。
 
 **ほかの方法**
 
@@ -189,11 +189,21 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - 画面からは System → WiFi → 一覧の一番下の **Forget saved WiFi**
 - 消した後は menuconfig の WiFi も使わない（次に設定するまで設定用アクセスポイント）
 
+**アクセスポイントを開いたままにする**：家の WiFi につながった後もアクセスポイントを閉じず、ルーター経由（`http://<IP>/`）とアクセスポイント経由（`http://192.168.4.1/`）の両方で Mainsail を使えます。スマホやリモコン（下記）を本体に直接つなぐときに使います。
+
+- 切り替え：`/wifi` ページの **Keep this access point open**（戻すときは **Close this access point after joining**）。再起動しても保たれる
+- 既定値は menuconfig の `Keep the access point open after joining`（`PLOTTER_AP_KEEP_OPEN`）。ページで選んだほうが優先
+- アクセスポイントの名前は menuconfig の `Access point name`（`PLOTTER_AP_NAME`）で変えられる（空なら `ESP32Klipper-XXXX`）
+- 家の WiFi につながった後は、設定ページは自動で開かない（キャプティブポータルは設定前だけ）
+- アクセスポイントのチャンネルは家の WiFi と同じになる
+
+**リモコン（M5StickS3）**：`tools/sticks3-remote/` は、本体のアクセスポイントにつないで印刷の開始・一時停止・再開・中止をするリモコンです（PlatformIO）。WiFi の名前は `pochitron2`、接続先は `http://192.168.4.1` に固定しているので、本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。パスワードは `include/secrets.h` に書きます（Git には入れない）。詳しくはその README。
+
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
 - 切り替え：System → WiFi の **AP mode**（戻すときは **Use WiFi**）、または `/wifi` ページの「Use as access point」（AtomS3R はこちらだけ）。再起動しても保たれる
 - パスワード：本体ごとに 8 文字を自動で作り、WiFi 画面と System タブに表示（menuconfig の `Setup access point password` で固定もできる）
-- 同時に 2 台までつなげる
+- 同時に 4 台までつなげる
 - スマホが「インターネットなし」で離れる場合は「このまま接続」を選ぶ
 
 ### SKR Pico なしで試す（仮想 MCU）
@@ -252,7 +262,7 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `examples/` | G-code の例 |
-| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成 |
+| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`） |
 | `host/` | 同じコードの Mac 版（試験用） |
 
 ## ライセンス
