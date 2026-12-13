@@ -5,7 +5,7 @@
     python3 tools/card/gcode_preview.py examples/akbrobot_card.gcode card.svg
 
 In the style of klipper.pochitron/gcodes/card_opt.gcode: M3 pen down,
-M5 pen up, draw F3000, travel F6000, X 0.7..78.7, gaps <= 0.2 mm joined.
+M5 pen up, draw F3000, travel F4000, X 0.7..78.7, gaps <= 0.2 mm joined.
 
   - logo: outlines of akb_logo.svg (docs/秋葉原ロボット部.svg mirrored back,
     cropped above the text under the circle); the outer ring is one line
@@ -14,8 +14,10 @@ M5 pen up, draw F3000, travel F6000, X 0.7..78.7, gaps <= 0.2 mm joined.
   - Latin text: Hershey Sans 1-stroke (hershey/, SIL OFL 1.1)
   - Japanese: KanjiVG stroke centre lines (kvg/, CC BY-SA 3.0,
     http://kanjivg.tagaini.net); the title is bold (drawn 7 times)
-  - order: part by part (the logo, each character, each QR code), the
-    nearest part next, nearest neighbour + 2-opt inside a part
+  - order: part by part (the logo, each line of text, each QR code), the
+    nearest part next.  A line of text is drawn whole, its characters left
+    to right; inside a character (and the logo, a QR code) nearest
+    neighbour + 2-opt.  A comment names each part in the G-code
 
 Only the Python standard library is used.
 """
@@ -111,13 +113,17 @@ def to_mm(p):
     return (0.7 + p[0], 53.35 - p[1])
 
 strokes = []      # polylines in layout mm
-groups = []       # the part (logo, one character, one QR code) of each
-GROUP = [0]
-def part():
+groups = []       # (part, character) of each: a part is the logo, one
+GROUP = [0, 0]    # line of text or one QR code; characters of a line in order
+LABEL = {}
+def part(label):
     """Start a new part: each part is drawn whole before the next."""
-    GROUP[0] += 1
+    GROUP[0] += 1; GROUP[1] = 0; LABEL[GROUP[0]] = label
+def char():
+    """Next character of the line (drawn after the one before)."""
+    GROUP[1] += 1
 def add(pl, m=I):
-    strokes.append([apply(m, p) for p in pl]); groups.append(GROUP[0])
+    strokes.append([apply(m, p) for p in pl]); groups.append(tuple(GROUP))
 
 # Logo: outlines of the one path, LOGO mm wide at the top left
 LOGO = 33.0
@@ -128,7 +134,7 @@ lm = mat_mul(translate(1.0, 0), scale(ls, ls))   # 1 mm in from the left
 lm = mat_mul(lm, parse_transform('translate(105.61395,0) scale(-1,1)'))
 lm = mat_mul(lm, parse_transform('translate(0.05)'))
 d = re.search(r'<path\b[^>]*?\sd="([^"]*)"', s, re.S).group(1)
-part()
+part('logo')
 logo = path_polylines(d, seg=0.25)
 # The outer ring is two circles 0.3 mm apart: draw only the outer one
 def width(pl): return max(q[0] for q in pl) - min(q[0] for q in pl)
@@ -153,11 +159,14 @@ for m in re.finditer(r'<glyph\b([^>]*)/?>', hs):
 def latin_width(text, fs, track=0.):
     return sum(glyphs[c][0] for c in text) / 1000 * fs + track * fs * len(text)
 
-def latin(text, x, base, fs, track=0.):
-    """Draw text; returns the x after it."""
+def latin(text, x, base, fs, track=0., line=True):
+    """Draw text (a line of its own unless line is False); returns the x
+    after it."""
+    if line:
+        part(text)
     for c in text:
         adv, pls = glyphs[c]
-        part()
+        char()
         m = mat_mul(translate(x, base), scale(fs / 1000, -fs / 1000))
         for pl in pls:
             add(pl, m)
@@ -168,7 +177,7 @@ def latin(text, x, base, fs, track=0.):
 KVG = os.path.join(HERE, 'kvg')
 BOLD = [(0, 0)]
 def kanji(ch, x, top, fs, bold=None):
-    part()
+    char()
     if ch == '、':   # ideographic comma: one short stroke
         add([(x + 0.14*fs, top + 0.72*fs), (x + 0.30*fs, top + 0.88*fs)])
         return x + fs
@@ -191,6 +200,7 @@ def mixed_width(text, fs):
 
 def mixed(text, x, line_top, fs, lh, bold=None):
     """One line of Japanese with Latin runs (CSS line box at line_top)."""
+    part(text)
     top = line_top + (lh - fs) / 2
     base = top + 0.80 * fs
     run = ''
@@ -198,7 +208,7 @@ def mixed(text, x, line_top, fs, lh, bold=None):
         if ch != '\0' and ord(ch) < 128:
             run += ch; continue
         if run:
-            x = latin(run, x, base, fs * 0.92); run = ''
+            x = latin(run, x, base, fs * 0.92, line=False); run = ''
         if ch != '\0':
             x = kanji(ch, x, top, fs, bold)
     return x
@@ -216,7 +226,7 @@ y = tfs + 1.6
 afs = min(4.6, (RW - 0.3) / (latin_width('AKBROBOT', 1, 0.24) - 0.24))
 y += 0.66 * afs
 latin('AKBROBOT', RX, y, afs, track=0.24)
-latin('AKBROBOT', RX + 0.12, y, afs, track=0.24)
+latin('AKBROBOT', RX + 0.12, y, afs, track=0.24)   # the second pass
 y += 1.6
 ACT_TOP = y
 
@@ -229,7 +239,7 @@ def qr_modules(svg):
     return n, dark
 
 def qr(svg, x0, y0, size):
-    part()
+    part(svg)
     n, dark = qr_modules(svg)
     m = size / n
     yy = y0 + HATCH / 2
@@ -362,27 +372,30 @@ def tour(pp, start):
                     improved = True
     return seq, E(n - 1)
 
-parts = {}
-for g, p in zip(groups, paths):
-    parts.setdefault(g, []).append(p)
-order = []; pos = (0., 0.); left = set(parts)
+parts = {}        # part -> character -> polylines
+for (g, c), p in zip(groups, paths):
+    parts.setdefault(g, {}).setdefault(c, []).append(p)
+order = []; pos = (0., 0.); left = set(parts)   # order: [(part, polyline)]
 while left:
     g = min(left, key=lambda g: min(min(dist(p[0], pos), dist(p[-1], pos))
-                                    for p in parts[g]))
+                                    for pp in parts[g].values() for p in pp))
     left.discard(g)
-    seq, pos = tour(parts[g], pos)
-    order += [parts[g][i][::-1] if r else parts[g][i] for i, r in seq]
+    for c in sorted(parts[g]):    # a line's characters left to right
+        pp = parts[g][c]
+        seq, pos = tour(pp, pos)
+        order += [(g, pp[i][::-1] if r else pp[i]) for i, r in seq]
 print('%d parts' % len(parts))
 
-xs = [q[0] for p in order for q in p]; ys = [q[1] for p in order for q in p]
+xs = [q[0] for g, p in order for q in p]; ys = [q[1] for g, p in order for q in p]
 assert min(xs) >= 0.5 and max(xs) <= 78.75, (min(xs), max(xs))
 assert min(ys) >= 0 and max(ys) <= 60, (min(ys), max(ys))
 
 out = ['; 秋葉原ロボット部 名刺 (AKBROBOT): logo outlines, QR codes filled',
        '; text: Hershey Sans 1-stroke, Japanese from KanjiVG (CC BY-SA 3.0)',
        '; X %.2f..%.2f Y %.2f..%.2f, gaps <=0.2mm joined' % (min(xs), max(xs), min(ys), max(ys)),
-       '; order: part by part (logo, each character, each QR), nearest part next, 2-opt inside',
-       '; feed: draw F3000, travel F6000', '',
+       '; order: part by part (logo, each line of text, each QR), nearest part next;',
+       ';   a line left to right, 2-opt inside a character',
+       '; feed: draw F3000, travel F4000', '',
        'G28', 'G90 ;Absolute programming', 'G21 ;Programming in millimeters (mm)',
        'M5', 'M03 S1 ;Activate laser and set power to 0 (CUSTOM)', 'M5', '']
 pen = False; cur = None; draw = travel = 0.
@@ -391,13 +404,17 @@ feed = [None]
 def g1(q):   # F is modal: give it only after a travel
     if feed[0] == 3000: return 'G1 ' + fmt(q)
     feed[0] = 3000; return 'G1 %s F3000' % fmt(q)
-for p in order:
+part_now = None
+for g, p in order:
+    if g != part_now:             # name the part (the pen lifts between)
+        if pen: out.append('M5'); pen = False
+        out.append('; ' + LABEL[g]); part_now = g
     if cur is not None and pen and math.dist(cur, p[0]) <= 0.2:
         if fmt(p[0]) != fmt(cur):
             out.append(g1(p[0])); draw += math.dist(cur, p[0])
     else:
         if pen: out.append('M5'); pen = False
-        out.append('G00 %s F6000' % fmt(p[0])); feed[0] = None
+        out.append('G00 %s F4000' % fmt(p[0])); feed[0] = None
         if cur is not None: travel += math.dist(cur, p[0])
         out.append('M3'); pen = True
     last = p[0]
