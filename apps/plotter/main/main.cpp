@@ -73,6 +73,7 @@ namespace board = cores3;
 #if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN \
     || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_ATOMS3R
 #define PLOTTER_SCREEN 1
+#include "ui/boot_screen.hpp"
 #include "ui/plotter_ui.hpp"
 #endif
 
@@ -249,6 +250,11 @@ restart_board()
  * Touch screen
  ****************************************************************/
 
+#if CONFIG_PLOTTER_BOARD_ATOMS3R
+static kl::MiniUi *mini;          // LVGL task
+static bool wifi_reset_pending;   // button held through the start-up
+#endif
+
 static void
 start_screen(kl::Printer &p, const std::string &gcode_dir)
 {
@@ -317,31 +323,67 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         l.push_back(buf);
         return l;
     };
+    // The display runs already (start_boot_screen): build the printer's
+    // screen in its task, under the start-up screen
 #if CONFIG_PLOTTER_BOARD_ATOMS3R
-    // Status screen; the button drives it
-    static kl::MiniUi *mini;
-    atoms3r::Button button;
-    button.press = [] { if (mini) mini->press(); };
-    button.hold = [] { if (mini) mini->hold(); };
-    button.holding = [](float f) { if (mini) mini->holding(f); };
-#if CONFIG_PLOTTER_NETWORK
-    // Held while the board starts: reset the WiFi settings
-    button.boot_holding = [](float f) { if (mini) mini->reset_holding(f); };
-    button.boot_hold = [] { if (mini) mini->reset_hold(); };
-    button.boot_hold_ms = kl::kWifiResetHoldMs;
-#endif
-    board::start_ui(
-        [] {
-            static kl::MiniUi ui(backend, CONFIG_PLOTTER_BUTTON_FILE);
-            ui.create();
-            mini = &ui;
-        },
-        button);
+    kl::boot::post([] {
+        static kl::MiniUi ui(backend, CONFIG_PLOTTER_BUTTON_FILE);
+        ui.create();
+        mini = &ui;
+        if (wifi_reset_pending)
+            ui.reset_hold(); // held through the start-up
+    });
 #else
-    board::start_ui([] {
+    kl::boot::post([] {
         static kl::PlotterUi ui(backend);
         ui.create();
     });
+#endif
+}
+
+// The display and the start-up screen, first thing (the printer's screen
+// comes later: start_screen)
+static void
+start_boot_screen()
+{
+#if CONFIG_PLOTTER_BOARD_ATOMS3R
+    // The button drives the status screen; while the start-up screen is
+    // up, a press closes it (once finished) and nothing else happens
+    atoms3r::Button button;
+    button.press = [] {
+        if (kl::boot::visible()) {
+            if (kl::boot::closable())
+                kl::boot::close();
+        } else if (mini) {
+            mini->press();
+        }
+    };
+    button.hold = [] { if (mini && !kl::boot::visible()) mini->hold(); };
+    button.holding = [](float f) {
+        if (mini && !kl::boot::visible())
+            mini->holding(f);
+    };
+#if CONFIG_PLOTTER_NETWORK
+    // Held while the board starts: reset the WiFi settings
+    button.boot_holding = [](float f) {
+        if (kl::boot::visible())
+            kl::boot::reset_holding(f);
+        if (mini)
+            mini->reset_holding(f);
+    };
+    button.boot_hold = [] {
+        if (kl::boot::visible())
+            kl::boot::reset_holding(1.f);
+        if (mini)
+            mini->reset_hold();
+        else
+            wifi_reset_pending = true;
+    };
+    button.boot_hold_ms = kl::kWifiResetHoldMs;
+#endif
+    board::start_ui([] { kl::boot::create(); }, button);
+#else
+    board::start_ui([] { kl::boot::create(); });
 #endif
 }
 #endif
@@ -415,10 +457,25 @@ struct ConsoleMute {
  * Klippy task
  ****************************************************************/
 
+// A line of the start-up screen
+#if PLOTTER_SCREEN
+#define BOOT_STEP(name, text, st) kl::boot::step(name, text, kl::boot::st)
+#else
+#define BOOT_STEP(name, text, st) do {} while (0)
+#endif
+
 static void
 klippy_task(void *)
 {
+#if PLOTTER_SCREEN
+    start_boot_screen();
+#endif
+    BOOT_STEP("Storage", "mounting", PENDING);
     bool have_storage = mount_storage();
+    if (have_storage)
+        BOOT_STEP("Storage", "ready", OK);
+    else
+        BOOT_STEP("Storage", "failed", FAIL);
     std::string gcode_dir = "/data/gcodes";
     std::string cfg = "";
     std::string config_dir = "/data/config";
@@ -426,7 +483,9 @@ klippy_task(void *)
     printf("\nESP32Klipper plotter (CYD: screen + microSD)\n");
 #endif
 #if PLOTTER_SD
-    if (mount_sd()) {
+    BOOT_STEP("microSD", "reading", PENDING);
+    bool sd = mount_sd();
+    if (sd) {
         // G-code files in /gcodes or the card's root; printer.cfg in the
         // root replaces the internal one (and Mainsail edits that one)
         gcode_dir = is_dir("/sd/gcodes") ? "/sd/gcodes" : SD;
@@ -437,12 +496,19 @@ klippy_task(void *)
         }
     }
     printf("G-code files: %s\n", gcode_dir.c_str());
+    if (sd)
+        BOOT_STEP("microSD", config_dir == SD ? "printer.cfg, G-code"
+                                              : "G-code", OK);
+    else
+        BOOT_STEP("microSD", "no card (internal storage)", WARN);
 #endif
 #if CONFIG_PLOTTER_NETWORK
     // Does not wait: the screen comes first (WiFi reset by holding it,
     // QR codes for the setup)
+    BOOT_STEP("WiFi", "starting", PENDING);
     wifi::start();
 #endif
+    BOOT_STEP("printer.cfg", "loading", PENDING);
 
     std::string cfg_path = "/data/config/printer.cfg";
     if (cfg.empty() && have_storage)
@@ -491,8 +557,12 @@ klippy_task(void *)
 #endif
     cfg.clear();
     cfg.shrink_to_fit();
-    if (!cfg_ok)
+    if (!cfg_ok) {
         printf("printer.cfg error: %s\n", err.c_str());
+        BOOT_STEP("printer.cfg", err, FAIL);
+    } else {
+        BOOT_STEP("printer.cfg", "loaded", OK);
+    }
     for (const auto &w : p.warnings())
         printf("warning: %s\n", w.c_str());
 
@@ -540,8 +610,24 @@ klippy_task(void *)
     vTaskDelay(pdMS_TO_TICKS(300)); // first screen drawn before the link
 #endif
 #if CONFIG_PLOTTER_NETWORK
-    // The address in the log before the console may be muted (sim MCU)
-    wifi::wait(20000);
+    // The address in the log before the console may be muted (sim MCU);
+    // the start-up screen counts the seconds
+    for (int i = 0; i < 20 && wifi::joining(); i++) {
+        auto st = wifi::short_status();
+        BOOT_STEP("WiFi", "connecting " + (st.size() > 1 ? st[1] : "")
+                              + " (" + std::to_string(i) + " s)", PENDING);
+        wifi::wait(1000);
+    }
+    {
+        if (!wifi::ip().empty())
+            BOOT_STEP("WiFi", wifi::ip(), OK);
+        else if (wifi::ap_mode())
+            BOOT_STEP("WiFi", "access point " + wifi::ap_name(), OK);
+        else if (!wifi::host().empty())
+            BOOT_STEP("WiFi", "setup access point " + wifi::ap_name(), WARN);
+        else
+            BOOT_STEP("WiFi", "not connected", WARN);
+    }
     printf("\nESP32Klipper plotter: %s\n", wifi::status().c_str());
 #endif
     printf("heap free %u (internal %u)\n",
@@ -555,16 +641,46 @@ klippy_task(void *)
             vTaskDelay(pdMS_TO_TICKS(500));
         }
         static ConsoleMute mute(shares_console);
+        BOOT_STEP("MCU", "connecting " + port, PENDING);
         if (p.connect(port, p.mcu_baud(), &err)) {
+            BOOT_STEP("MCU", "connected", OK);
+            BOOT_STEP("Klippy", "starting", PENDING);
 #if CONFIG_PLOTTER_SIM_HOMING
             kl::install_sim_homing(p);
 #endif
         } else {
             printf("MCU connect failed: %s\n", err.c_str());
+            BOOT_STEP("MCU", err, FAIL);
+#if PLOTTER_SCREEN
+            kl::boot::finish(true);
+#endif
         }
+    } else {
+#if PLOTTER_SCREEN
+        kl::boot::finish(true); // printer.cfg error shown
+#endif
     }
+#if PLOTTER_SCREEN
+    // Klippy ready, or shut down while starting: the start-up screen ends
+    int64_t boot_wait_until = esp_timer_get_time() + 30 * 1000000LL;
+    bool boot_done = false;
+#endif
     bool autostart = strlen(CONFIG_PLOTTER_AUTOSTART) > 0;
     for (;;) {
+#if PLOTTER_SCREEN
+        if (!boot_done) {
+            if (p.is_ready()) {
+                BOOT_STEP("Klippy", "ready", OK);
+                kl::boot::finish(false);
+                boot_done = true;
+            } else if (esp_timer_get_time() > boot_wait_until) {
+                std::string m = p.snapshot().state_message;
+                BOOT_STEP("Klippy", m.substr(0, m.find('\n')), FAIL);
+                kl::boot::finish(true);
+                boot_done = true;
+            }
+        }
+#endif
         if (autostart && p.is_ready()) {
             autostart = false;
             p.submit_script(std::string("G28 X Y\nSDCARD_PRINT_FILE FILENAME=")

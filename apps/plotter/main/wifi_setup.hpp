@@ -26,6 +26,8 @@ namespace wifi {
 void start();
 // Waits up to wait_ms for an address on the network; true when joined
 bool wait(int wait_ms);
+// A saved network is being joined (not joined yet, not access point mode)
+bool joining();
 // Forget the saved network (and access point mode; menuconfig's network
 // is not used either): the setup access point opens
 void forget();

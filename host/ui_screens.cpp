@@ -18,6 +18,7 @@
 
 #include "chelper_api.h"
 #include "lvgl.h"
+#include "ui/boot_screen.hpp"
 #include "ui/mini_ui.hpp"
 #include "ui/plotter_ui.hpp"
 
@@ -318,6 +319,22 @@ main(int argc, char **argv)
     s.pen_pin = "LASER";
     s.axis_max[0] = 250.;
     s.axis_max[1] = 180.;
+    // Start-up screen
+    kl::boot::create();
+    kl::boot::step("Storage", "ready", kl::boot::OK);
+    if (W > 160)
+        kl::boot::step("microSD", "printer.cfg, G-code", kl::boot::OK);
+    kl::boot::step("WiFi", "192.168.1.220", kl::boot::OK);
+    kl::boot::step("printer.cfg", "loaded", kl::boot::OK);
+    kl::boot::step("MCU", "connecting uart:1:2:1", kl::boot::PENDING);
+    render();
+    write_png(out + "/0_boot.png");
+    kl::boot::step("MCU", "No response from MCU (uart:1:2:1)",
+                   kl::boot::FAIL);
+    kl::boot::finish(true);
+    render();
+    write_png(out + "/0b_boot_failed.png");
+    kl::boot::close();
     if (W <= 160)
         return mini_screens(be, out);
     kl::PlotterUi ui(be);

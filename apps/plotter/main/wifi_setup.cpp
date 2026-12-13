@@ -605,6 +605,13 @@ wait(int wait_ms)
                                pdMS_TO_TICKS(wait_ms)) & 1;
 }
 
+bool
+joining()
+{
+    std::lock_guard<std::mutex> g(lock);
+    return events && !ap_mode_ && !ssid_.empty() && ip_.empty();
+}
+
 void
 forget()
 {
