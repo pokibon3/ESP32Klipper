@@ -94,6 +94,26 @@ set_text(lv_obj_t *label, const char *text)
         lv_label_set_text(label, text);
 }
 
+// Width of a sample text: labels that change often start at fixed columns
+// sized for their widest value, so they do not shift as numbers change
+int
+text_w(const lv_font_t *font, const char *text)
+{
+    lv_point_t sz;
+    lv_txt_get_size(&sz, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return sz.x;
+}
+
+lv_obj_t *
+column_label(lv_obj_t *parent, const lv_font_t *font, int x)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, x, 0);
+    lv_label_set_text(l, "");
+    return l;
+}
+
 // The setters below touch the object only on a change: LVGL redraws (and
 // may re-layout) on every style/flag/state call, and drawing competes with
 // klippy for the flash cache shared by both cores
@@ -191,12 +211,14 @@ const double kSteps[] = {1., 10., 50.};
 struct PlotterUi::Widgets {
     lv_obj_t *tabview = nullptr;
     // header
-    lv_obj_t *state_dot = nullptr, *state = nullptr, *pos = nullptr;
+    lv_obj_t *state_dot = nullptr, *state = nullptr;
+    lv_obj_t *pos_x = nullptr, *pos_y = nullptr, *pen = nullptr;
     // status tab
     lv_obj_t *file = nullptr, *bar = nullptr, *percent = nullptr;
-    lv_obj_t *times = nullptr, *message = nullptr;
+    lv_obj_t *times = nullptr, *left = nullptr, *message = nullptr;
+    int left_x = 0; // column of "Left ~"
     lv_obj_t *btn_pause = nullptr, *btn_cancel = nullptr;
-    lv_obj_t *speed_row = nullptr, *speed = nullptr;
+    lv_obj_t *speed_row = nullptr, *speed = nullptr, *velocity = nullptr;
     // files tab
     lv_obj_t *file_count = nullptr, *file_list = nullptr;
     // move tab
@@ -401,10 +423,14 @@ PlotterUi::build_header(lv_obj_t *scr)
     lv_obj_align(w_->state, LV_ALIGN_LEFT_MID, 16, 0);
     lv_label_set_text(w_->state, "");
 
-    w_->pos = lv_label_create(h);
-    lv_obj_set_style_text_font(w_->pos, L->font, 0);
-    lv_obj_align(w_->pos, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_label_set_text(w_->pos, "");
+    // Position and pen at fixed columns from the right edge
+    int gap = text_w(L->font, "  ");
+    int pen_x = LV_HOR_RES - 16 - text_w(L->font, "Pen down");
+    int y_x = pen_x - gap - text_w(L->font, "Y -000.0");
+    int x_x = y_x - gap - text_w(L->font, "X -000.0");
+    w_->pos_x = column_label(h, L->font, x_x);
+    w_->pos_y = column_label(h, L->font, y_x);
+    w_->pen = column_label(h, L->font, pen_x);
 }
 
 void
@@ -431,6 +457,13 @@ PlotterUi::build_status(lv_obj_t *tab)
                                 0);
     lv_obj_align(w_->times, LV_ALIGN_TOP_LEFT, 0, L->times_y);
     lv_label_set_text(w_->times, "");
+    // "Left ~" at a fixed column after the longest "Time"
+    w_->left = lv_label_create(tab);
+    lv_obj_set_style_text_color(w_->left, lv_palette_lighten(LV_PALETTE_GREY, 2),
+                                0);
+    w_->left_x = text_w(L->font, "Time 00:00:00   ");
+    lv_obj_align(w_->left, LV_ALIGN_TOP_LEFT, w_->left_x, L->times_y);
+    lv_label_set_text(w_->left, "");
 
     w_->message = lv_label_create(tab);
     lv_obj_set_width(w_->message, lv_pct(100));
@@ -444,9 +477,9 @@ PlotterUi::build_status(lv_obj_t *tab)
     w_->speed_row = row;
     lv_obj_set_size(row, lv_pct(100), L->speed_h);
     lv_obj_align(row, LV_ALIGN_TOP_LEFT, 0, L->speed_y);
-    w_->speed = lv_label_create(row);
-    lv_obj_align(w_->speed, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_label_set_text(w_->speed, "");
+    w_->speed = column_label(row, L->font, 0);
+    // The toolhead's speed now (motion_report live_velocity)
+    w_->velocity = column_label(row, L->font, text_w(L->font, "Speed 000%   "));
     lv_obj_t *slower = make_button(row, LV_SYMBOL_MINUS,
                                    lv_palette_main(LV_PALETTE_BLUE_GREY),
                                    L->speed_btn_w, L->speed_h);
@@ -709,7 +742,7 @@ PlotterUi::build_move(lv_obj_t *tab)
                                          + " VALUE=0");
         },
         LV_EVENT_CLICKED, this);
-    w_->btn_pen_down = make_button(col, "Pen dn",
+    w_->btn_pen_down = make_button(col, "Pen down",
                                    lv_palette_main(LV_PALETTE_BLUE), pen_w,
                                    L->step_h);
     lv_obj_align(w_->btn_pen_down, LV_ALIGN_TOP_RIGHT, 0, L->pen_y);
@@ -1488,13 +1521,16 @@ PlotterUi::apply(const PrinterSnapshot &s)
     }
     char buf[160];
     if (s.homed_axes.find('x') != std::string::npos
-        && s.homed_axes.find('y') != std::string::npos)
-        snprintf(buf, sizeof(buf), "X %.1f  Y %.1f  %s", s.live_pos[0],
-                 s.live_pos[1], s.pen_value > 0. ? "Pen dn" : "Pen up");
-    else
-        snprintf(buf, sizeof(buf), "Not homed  %s",
-                 s.pen_value > 0. ? "Pen dn" : "Pen up");
-    set_text(w_->pos, buf);
+        && s.homed_axes.find('y') != std::string::npos) {
+        snprintf(buf, sizeof(buf), "X %.1f", s.live_pos[0]);
+        set_text(w_->pos_x, buf);
+        snprintf(buf, sizeof(buf), "Y %.1f", s.live_pos[1]);
+        set_text(w_->pos_y, buf);
+    } else {
+        set_text(w_->pos_x, "Not homed");
+        set_text(w_->pos_y, "");
+    }
+    set_text(w_->pen, s.pen_value > 0. ? "Pen down" : "Pen up");
 
     // Status tab
     std::string name = s.print.filename;
@@ -1512,19 +1548,24 @@ PlotterUi::apply(const PrinterSnapshot &s)
     snprintf(buf, sizeof(buf), "%d%%", (int)(s.progress * 100.));
     set_text(w_->percent, buf);
     std::string times = "Time " + fmt_duration(s.print.print_duration);
+    std::string left;
     if (!have_job)
         times = "Choose a file in " LV_SYMBOL_DIRECTORY " Files to print.";
     else if (printing && s.progress > 0.01)
-        times += "   Left ~"
-                 + fmt_duration(s.print.print_duration * (1. - s.progress)
-                                / s.progress);
+        left = "Left ~"
+               + fmt_duration(s.print.print_duration * (1. - s.progress)
+                              / s.progress);
     else if (ps == "complete")
-        times += "   Done";
+        left = "Done";
     else if (ps == "cancelled")
-        times += "   Cancelled";
+        left = "Cancelled";
     else if (ps == "error")
-        times += "   Error";
+        left = "Error";
     set_text(w_->times, times.c_str());
+    set_text(w_->left, left.c_str());
+    set_visible(w_->left, !shutdown);
+    if (lv_obj_get_y(w_->left) != times_y)
+        lv_obj_align(w_->left, LV_ALIGN_TOP_LEFT, w_->left_x, times_y);
     // Not ready: why (start-up, shutdown, the remote's connection)
     std::string msg = !s.ready ? s.state_message
                       : ps == "error" ? s.print.message
@@ -1557,6 +1598,8 @@ PlotterUi::apply(const PrinterSnapshot &s)
     if (job) {
         snprintf(buf, sizeof(buf), "Speed %d%%", (int)lround(s.speed_factor));
         set_text(w_->speed, buf);
+        snprintf(buf, sizeof(buf), "%d mm/s", (int)lround(s.live_velocity));
+        set_text(w_->velocity, buf);
     }
     set_enabled(w_->btn_pause,
                 s.ready
