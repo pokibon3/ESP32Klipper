@@ -263,6 +263,12 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("sysload", num(0.));
         o.set("cputime", num(monotonic()));
         o.set("memavail", JValue::integer(0));
+        // ESP32 addition: klippy task time by kind (seconds since start),
+        // to measure how much of the CPU step generation takes
+        o.set("stepgen_time", num(stats_.flush_s));
+        o.set("move_time", num(stats_.move_s));
+        o.set("render_time", num(stats_.render_s));
+        o.set("wait_time", num(stats_.wait_s));
     } else if (name == "stepper_enable") {
         JValue st = JValue::make_dict();
         for (auto &p : steppers_)

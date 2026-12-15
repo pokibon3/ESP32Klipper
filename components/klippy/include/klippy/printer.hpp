@@ -395,6 +395,8 @@ private:
     int reserved_move_slots_ = 0;
     bool ready_ = false;
     double last_move_submit_ = 0.;
+    double priming_start_ = -1.;
+    double last_service_ = 0.;  // monotonic() of the last service() // first move waiting in "Priming" (-1: none)
 };
 
 } // namespace kl

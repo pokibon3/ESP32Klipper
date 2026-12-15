@@ -14,6 +14,8 @@
 #include <set>
 #include <thread>
 
+#include "klippy_lite/platform.hpp"
+
 namespace kl {
 
 static constexpr double MAX_STEPCOMPRESS_ERROR = 0.000025;
@@ -788,6 +790,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     mcu_.set_shutdown_callback([this](const std::string &msg) {
         ready_ = false;
         fprintf(stderr, "Printer shutdown: %s\n", msg.c_str());
+        fprintf(stderr, "%s", trace_dump().c_str());
     });
     if (!mcu_.connect(port, baud, err))
         return false;
@@ -890,6 +893,12 @@ void
 Printer::service()
 {
     double now = monotonic();
+    // Long gaps between services: nothing was flushed meanwhile
+    if (last_service_ > 0. && now - last_service_ > 0.030)
+        trace("gap", now - last_service_,
+              mcu_.estimated_print_time(now),
+              toolhead_ ? toolhead_->print_time() : 0.);
+    last_service_ = now;
     mcu_.tick(now);
     if (now >= next_snapshot_)
         publish_snapshot(now);
@@ -923,10 +932,25 @@ Printer::service()
         invoke_shutdown(msg);
         return;
     }
-    // toolhead._priming_handler(): start moving when input pauses
-    if (!toolhead_->lookahead_empty() && !toolhead_->in_main_state()
-        && now - last_move_submit_ > PRIMING_CMD_TIME)
-        toolhead_->flush_lookahead(true);
+    // toolhead._priming_handler(): start moving when input pauses, and at
+    // the latest PRIMING_CMD_TIME after the first waiting move (toolhead.py
+    // arms its priming timer once, on entering "Priming").  Waiting only
+    // for a pause starved the MCU when the input is steady but slower than
+    // the motion (fast plotting of short segments): the moves were held
+    // until the queue had run dry -> "Timer too close".
+    if (!toolhead_->lookahead_empty() && !toolhead_->in_main_state()) {
+        if (priming_start_ < 0.)
+            priming_start_ = now;
+        if (now - last_move_submit_ > PRIMING_CMD_TIME
+            || now - priming_start_ > PRIMING_CMD_TIME) {
+            trace("prime", now - priming_start_, now - last_move_submit_,
+                  (double)toolhead_->lookahead_size());
+            toolhead_->flush_lookahead(true);
+            priming_start_ = -1.;
+        }
+    } else {
+        priming_start_ = -1.;
+    }
 }
 
 void

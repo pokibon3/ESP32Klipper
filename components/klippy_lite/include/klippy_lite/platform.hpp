@@ -23,4 +23,27 @@ int64_t heap_monitor_stop();
 // Task list with stack high-water marks (empty if unsupported)
 std::string task_report();
 
+// Motion trace: the last kTraceSize events (time, tag, three values) in
+// RAM, printed after an MCU shutdown to see what the host did just before
+// ("Timer too close").  Not thread safe: the klippy task only.
+constexpr int kTraceSize = 96;
+struct TraceEvent {
+    uint64_t us;
+    const char *tag;
+    double a, b, c;
+};
+inline TraceEvent *trace_ring() {
+    static TraceEvent ring[kTraceSize];
+    return ring;
+}
+inline unsigned &trace_pos() {
+    static unsigned pos = 0;
+    return pos;
+}
+inline void trace(const char *tag, double a = 0., double b = 0., double c = 0.) {
+    TraceEvent &e = trace_ring()[trace_pos()++ % kTraceSize];
+    e = {now_us(), tag, a, b, c};
+}
+std::string trace_dump();
+
 } // namespace kl

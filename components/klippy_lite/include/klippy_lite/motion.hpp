@@ -210,6 +210,7 @@ public:
     void add_stepper_kinematics(stepper_kinematics *sk) { sks_.push_back(sk); }
     uint64_t move_count() const { return move_count_; }
     size_t lookahead_max() const { return lookahead_.max_size(); }
+    size_t lookahead_size() const { return lookahead_.size(); }
     // Times step generation caught up with planned motion and forced a
     // lookahead flush (motion stops that the G-code did not ask for).
     uint64_t runouts() const { return runouts_; }

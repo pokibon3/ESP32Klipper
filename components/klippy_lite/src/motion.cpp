@@ -14,6 +14,25 @@
 
 namespace kl {
 
+std::string
+trace_dump()
+{
+    std::string out = "Motion trace (ms before the last event: tag a b c):\n";
+    unsigned end = trace_pos();
+    unsigned n = end < (unsigned)kTraceSize ? end : (unsigned)kTraceSize;
+    if (!n)
+        return out;
+    uint64_t last = trace_ring()[(end - 1) % kTraceSize].us;
+    char buf[128];
+    for (unsigned i = end - n; i != end; i++) {
+        const TraceEvent &e = trace_ring()[i % kTraceSize];
+        snprintf(buf, sizeof(buf), "  %8.1f %-8s %.4f %.4f %.4f\n",
+                 (double)(last - e.us) / -1000., e.tag, e.a, e.b, e.c);
+        out += buf;
+    }
+    return out;
+}
+
 /****************************************************************
  * MotionQueuing (motion_queuing.py PrinterMotionQueuing)
  ****************************************************************/
@@ -223,8 +242,12 @@ MotionQueuing::flush_handler(double est_print_time)
         }
         want_sg_time = std::min(want_sg_time, aggr_sg_time);
         // Flush motion queues (if needed)
-        if (want_sg_time > last_step_gen_time_)
+        if (want_sg_time > last_step_gen_time_) {
+            uint64_t t0 = now_us();
             advance_flush_time(0., want_sg_time);
+            trace("stepgen", est_print_time, want_sg_time,
+                  (double)(now_us() - t0) / 1e6);
+        }
     } else {
         // Not stepping (or only step remnants) - use relaxed flushing
         double want_flush_time = est_print_time + BGFLUSH_HIGH_TIME;
@@ -476,6 +499,7 @@ ToolHead::calc_print_time()
     double kin_time = mq_.calc_step_gen_restart(est_print_time);
     double min_print_time = std::max(est_print_time + BUFFER_TIME_START,
                                      kin_time);
+    trace("calc", est_print_time, print_time_, min_print_time);
     if (min_print_time > print_time_)
         print_time_ = min_print_time;
 }
@@ -531,6 +555,8 @@ ToolHead::handle_step_flush(double flush_time, double step_gen_time)
     if (step_gen_time >= print_time_ - kin_flush_delay - 0.001) {
         if (!lookahead_.is_empty())
             runouts_++;
+        trace("runout", step_gen_time, print_time_,
+              (double)lookahead_.size());
         flush_lookahead(true);
     }
 }
@@ -639,6 +665,7 @@ ToolHead::drip_move(const double newpos[3], double speed,
 void
 ToolHead::dwell(double delay)
 {
+    trace("dwell", delay, print_time_, (double)lookahead_.size());
     flush_lookahead();
     double next_print_time = get_last_move_time() + std::max(0., delay);
     advance_move_time(next_print_time);
