@@ -896,8 +896,10 @@ M1 で運動系を実測した結果、当初の見積もり（33KB）の約 3 �
 | --- | --- | --- | --- |
 | nvs | 24KB | 24KB | 24KB |
 | phy\_init | 4KB | 4KB | 4KB |
-| factory（アプリ） | 1.75MB | 3MB | 3MB |
-| storage（FAT、`/data`） | 2.2MB（Mainsail なし） | 12.9MB | 4.9MB |
+| factory（アプリ） | 1.75MB | 3MB | 2.25MB |
+| storage（FAT、`/data`） | 2.2MB（Mainsail なし） | 12.9MB | 5.7MB |
+
+AtomS3R は G-code を置く場所を広げるため、アプリの領域を 3MB から 2.25MB に縮めた（2026-12-14。アプリは約 1.78MB）。あわせて、ペンプロッタでは開かない Mainsail の部品（カメラ表示、ベッドの高さマップ、テーマの背景画像）をストレージに入れないようにした（`make_plotter_fs.py`、`--full` で全部入れる。G-code ビューアは残す）。Mainsail は約 3.6MB から約 2.8MB になり、G-code と設定に使える場所は約 1.4MB から約 3MB になった。区切りを変えるとストレージの中身は消えるので、書き込む前に `esptool read_flash` でストレージ領域を読み出して残し、`fatfsparse.py` で取り出したファイル（printer.cfg、G-code、`.moonraker_db.json`）からストレージを作り直した
 
 **SD カードの配置**
 

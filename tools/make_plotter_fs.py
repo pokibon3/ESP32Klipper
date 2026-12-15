@@ -7,7 +7,12 @@
 
     python3 tools/make_plotter_fs.py [--mainsail build/mainsail]
         [--config config/skr_pico_corexy_penplotter.cfg] [--out build/plotter_fs]
-        [--no-www] [--gcode FILE ...]
+        [--no-www] [--full] [--gcode FILE ...]
+
+Mainsail's parts a pen plotter never shows (webcam streamers, the bed
+mesh height map, a theme's background picture; about 0.8 MB) are left out
+unless --full is given.  Mainsail loads them only when such a page is
+opened.  The G-code viewer stays.
 
 CYD (screen + microSD, no WiFi): --no-www.  The G-code files are used
 when no microSD card is inserted.
@@ -25,6 +30,21 @@ import sys
 TEXT = (".html", ".js", ".css", ".svg", ".json", ".webmanifest", ".txt",
         ".map", ".mjs")
 
+# Left out without --full: file name prefixes (assets/<name>-<hash>.*) and
+# paths under www/
+DROP_PREFIXES = ("Heightmap-", "Hlsstreamer-", "HtmlIframe-", "HtmlVideo-",
+                 "JanusStreamer-", "JMuxerStream-", "Mjpegstreamer-",
+                 "MjpegstreamerAdaptive-", "mjpegstreamer.worker-",
+                 "Uv4lMjpeg-", "WebcamNozzleCrosshair-",
+                 "WebrtcCameraStreamer-", "WebrtcGo2rtc-", "WebrtcMediaMTX-")
+DROP_PATHS = ("img/themes/sidebarBackground-vzbot.png",)
+
+
+def dropped(rel_dir, name):
+    path = name if rel_dir == "." else rel_dir + "/" + name
+    return path in DROP_PATHS or (rel_dir == "assets"
+                                  and name.startswith(DROP_PREFIXES))
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -33,6 +53,8 @@ def main():
     ap.add_argument("--out", default="build/plotter_fs")
     ap.add_argument("--no-www", action="store_true",
                     help="without Mainsail (CYD: no WiFi)")
+    ap.add_argument("--full", action="store_true",
+                    help="all of Mainsail (webcams, height map, ...)")
     ap.add_argument("--gcode", action="append", default=[],
                     help="extra G-code file for gcodes/")
     a = ap.parse_args()
@@ -47,7 +69,7 @@ def main():
               if f.endswith(".gcode")] + a.gcode
     for g in gcodes:
         shutil.copy(g, os.path.join(a.out, "gcodes", os.path.basename(g)))
-    total = 0
+    total = left_out = 0
     if a.no_www:
         pass
     elif not os.path.isdir(a.mainsail):
@@ -61,6 +83,9 @@ def main():
             names = set(files)
             for f in files:
                 src = os.path.join(root, f)
+                if not a.full and dropped(rel, f):
+                    left_out += os.path.getsize(src)
+                    continue
                 if f.endswith(".gz") and f[:-3] in names:
                     continue  # use our own compression of the original
                 if f.lower().endswith(TEXT) and f != "config.json":
@@ -72,7 +97,9 @@ def main():
                     dst = os.path.join(dst_dir, f)
                     shutil.copy(src, dst)
                 total += os.path.getsize(dst)
-    print("%s: www %.1f MB" % (a.out, total / 1e6))
+    print("%s: www %.1f MB%s" % (a.out, total / 1e6,
+                                  " (left out %.1f MB before compression)"
+                                  % (left_out / 1e6) if left_out else ""))
 
 
 if __name__ == "__main__":
