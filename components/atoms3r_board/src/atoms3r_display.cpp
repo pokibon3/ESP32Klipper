@@ -298,6 +298,49 @@ wait_cb(lv_disp_drv_t *)
  ****************************************************************/
 
 void
+poll_keys()
+{
+    struct State {
+        bool down = false, held = false, armed = false;
+        int64_t t_down = 0;
+    };
+    static std::vector<State> st;
+    if (st.size() != button.keys.size())
+        st.assign(button.keys.size(), State());
+    int64_t t = esp_timer_get_time();
+    for (size_t i = 0; i < button.keys.size(); i++) {
+        const Key &k = button.keys[i];
+        State &s = st[i];
+        bool now = gpio_get_level((gpio_num_t)k.gpio) == 0;
+        if (!s.armed) { // not pressed once since the start
+            s.armed = !now;
+            continue;
+        }
+        if (now && !s.down) {
+            s.down = true;
+            s.held = false;
+            s.t_down = t;
+        } else if (now && !s.held) {
+            float f = (float)(t - s.t_down) / (k.hold_ms * 1000.f);
+            if (k.holding)
+                k.holding(f > 1.f ? 1.f : f);
+            if (f >= 1.f) {
+                s.held = true;
+                if (k.holding)
+                    k.holding(0.f);
+                printf("atoms3r: key GPIO%d held\n", k.gpio);
+                if (k.hold)
+                    k.hold();
+            }
+        } else if (!now && s.down) {
+            s.down = false;
+            if (!s.held && k.holding)
+                k.holding(0.f);
+        }
+    }
+}
+
+void
 poll_button()
 {
     static bool down = false, held = false, first = true;
@@ -378,6 +421,13 @@ ui_task(void *)
     in.mode = GPIO_MODE_INPUT;
     in.pull_up_en = GPIO_PULLUP_ENABLE;
     gpio_config(&in);
+    for (const Key &k : button.keys) {
+        gpio_config_t kc = {};
+        kc.pin_bit_mask = 1ULL << k.gpio;
+        kc.mode = GPIO_MODE_INPUT;
+        kc.pull_up_en = GPIO_PULLUP_ENABLE;
+        gpio_config(&kc);
+    }
 
     size_t buf_px = W * task_cfg.lines;
     auto *buf = (lv_color_t *)heap_caps_malloc(
@@ -401,6 +451,7 @@ ui_task(void *)
     for (;;) {
         uint64_t t0 = esp_timer_get_time();
         poll_button();
+        poll_keys();
         uint32_t wait_ms = lv_timer_handler();
         busy_us += esp_timer_get_time() - t0;
         memory.stack_unused = uxTaskGetStackHighWaterMark(nullptr);

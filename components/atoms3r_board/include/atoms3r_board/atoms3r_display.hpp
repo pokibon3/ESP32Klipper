@@ -6,6 +6,8 @@
 //   their ID
 //   Backlight: LP5562 LED driver on the internal I2C (SDA 45, SCL 0, 0x30)
 //   Button: GPIO41 (low when pressed)
+//   Extra keys: any free GPIO to GND (internal pull-up), e.g. G7 / G8 on
+//   the header
 //
 // Pins and panel setup from M5GFX (board atoms3r).
 //
@@ -15,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 namespace atoms3r {
 
@@ -30,12 +33,23 @@ struct UiTaskConfig {
 // held, 0 when released).  Held already when the board starts: none of
 // those for that press, but boot_holding (0..1 over boot_hold_ms, < 0 when
 // let go before) and boot_hold (once, when boot_hold_ms is reached).
+// Extra key on a GPIO (to GND, low when pressed): hold (once, after
+// hold_ms) and holding (0..1 while held, 0 when released).  A key held when
+// the board starts does nothing until it is let go.
+struct Key {
+    int gpio = -1;
+    uint32_t hold_ms = 1000;
+    std::function<void()> hold;
+    std::function<void(float)> holding;
+};
+
 struct Button {
     std::function<void()> press, hold;
     std::function<void(float)> holding;
     std::function<void(float)> boot_holding;
     std::function<void()> boot_hold;
     uint32_t boot_hold_ms = 5000;
+    std::vector<Key> keys;
 };
 
 // Start LVGL with the display and the button in a new task; build() runs

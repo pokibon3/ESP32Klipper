@@ -204,17 +204,18 @@ int
 mini_screens(FakeBackend &be, const std::string &out)
 {
     kl::PrinterSnapshot &s = be.s;
-    kl::MiniUi ui(be, "card_opt.gcode");
+    kl::MiniUi ui(be);
+    s.button_files = {{"g7", "card_opt.gcode"}, {"g8", "card_opt_mama.gcode"}};
     ui.create();
     be.changed();
     ui.update();
     render();
     write_png(out + "/m1_idle.png");
 
-    ui.holding(0.6f);
+    ui.key_holding(0.6f); // the G8 key
     render();
     write_png(out + "/m2_holding.png");
-    ui.holding(0.f);
+    ui.key_holding(0.f);
     ui.press(); // idle: the status instead of the face
     render();
     write_png(out + "/m2b_idle_status.png");

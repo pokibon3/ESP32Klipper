@@ -129,10 +129,9 @@ struct PrinterSnapshot {
     std::string homed_axes;
     double axis_min[3] = {0., 0., 0.}, axis_max[3] = {0., 0., 0.};
     std::string pen_pin;  // first [pwm_tool]/[output_pin] (pen solenoid)
-    // [gcode_macro _BUTTON] variable_hold_file: the file a long press of
-    // the board's button prints ("" = none); unset = the build's default
-    bool hold_file_set = false;
-    std::string hold_file;
+    // [gcode_macro _BUTTON] variable_<key>_file: the file a board's key
+    // prints (key name, file; "" = none), e.g. g8_file for the key on G8
+    std::vector<std::pair<std::string, std::string>> button_files;
     double pen_value = 0.;
     double speed_factor = 100.; // M220 (percent)
     bool busy = false;    // a submitted command is running

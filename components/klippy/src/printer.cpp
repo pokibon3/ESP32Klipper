@@ -974,10 +974,12 @@ Printer::publish_snapshot(double now)
     for (auto &m : macros_) {
         if (m->alias != "_BUTTON")
             continue;
-        const JValue *f = m->variables.find("hold_file");
-        if (f && f->t == JValue::T::Str) {
-            s.hold_file_set = true;
-            s.hold_file = f->s;
+        for (const auto &kv : m->variables.items) {
+            const std::string &k = kv.first;
+            if (k.size() > 5 && k.compare(k.size() - 5, 5, "_file") == 0
+                && kv.second.t == JValue::T::Str)
+                s.button_files.emplace_back(k.substr(0, k.size() - 5),
+                                            kv.second.s);
         }
     }
     s.speed_factor = gm_.speed_factor * 6000.;

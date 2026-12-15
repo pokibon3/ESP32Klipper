@@ -4,6 +4,7 @@
 
 #include "ui/mini_ui.hpp"
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -93,8 +94,8 @@ struct MiniUi::Widgets {
     std::string qr_text;
 };
 
-MiniUi::MiniUi(UiBackend &backend, std::string button_file)
-    : backend_(backend), button_file_(std::move(button_file)),
+MiniUi::MiniUi(UiBackend &backend)
+    : backend_(backend),
       w_(new Widgets)
 {
 }
@@ -437,15 +438,27 @@ MiniUi::apply(const PrinterSnapshot &s)
         hint = "Press: resume  Hold: stop";
     else if (shutdown && backend_.can_restart())
         hint = "Hold: restart";
-    else if (s.ready && !hold_file(s).empty()) {
-        std::string f = hold_file(s);
-        size_t sl = f.rfind('/');
-        if (sl != std::string::npos)
-            f = f.substr(sl + 1);
-        size_t dot = f.rfind('.');
-        if (dot != std::string::npos && dot > 0)
-            f = f.substr(0, dot);
-        hint = "Hold: " + f;
+    else if (s.ready) {
+        // The keys and their files ("G7: card  G8: test")
+        for (const auto &kf : s.button_files) {
+            // Keys are named by their pin (g7, g8); others (an old
+            // hold_file) are not keys
+            const std::string &n = kf.first;
+            if (kf.second.empty() || n.size() < 2 || n[0] != 'g'
+                || n.find_first_not_of("0123456789", 1) != std::string::npos)
+                continue;
+            std::string f = kf.second;
+            size_t sl = f.rfind('/');
+            if (sl != std::string::npos)
+                f = f.substr(sl + 1);
+            size_t dot = f.rfind('.');
+            if (dot != std::string::npos && dot > 0)
+                f = f.substr(0, dot);
+            std::string k = kf.first;
+            for (char &c : k)
+                c = (char)toupper((unsigned char)c);
+            hint += (hint.empty() ? "" : "  ") + k + ": " + f;
+        }
     }
     set_text(w_->hint, hint.c_str());
 }
@@ -486,11 +499,35 @@ MiniUi::hold()
         flash("Restart", 0x0d47a1);
         lv_refr_now(nullptr);
         backend_.restart();
-    } else if (s.ready && ps != "printing" && !s.busy && !s.queued
-               && !hold_file(s).empty()) {
-        std::string f = hold_file(s);
+    }
+}
+
+std::string
+MiniUi::key_file(const PrinterSnapshot &s, const std::string &key)
+{
+    for (const auto &kf : s.button_files)
+        if (kf.first == key)
+            return kf.second;
+    return "";
+}
+
+void
+MiniUi::key_hold(const std::string &key)
+{
+    const PrinterSnapshot &s = snap_;
+    const std::string &ps = s.print.state;
+    std::string f = key_file(s, key);
+    std::string k = key;
+    for (char &c : k)
+        c = (char)toupper((unsigned char)c);
+    if (f.empty()) {
+        flash(k + ": no file in printer.cfg", 0x8d6e00);
+    } else if (!s.ready || ps == "printing" || ps == "paused" || s.busy
+               || s.queued) {
+        flash(k + ": not now (busy)", 0x8d6e00);
+    } else {
         backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + f,
-                           "Print started by the button (long press)");
+                           "Print started by the " + k + " key");
         flash("Print " + f, 0x0d47a1);
     }
 }
@@ -501,7 +538,13 @@ MiniUi::holding(float fraction)
     hold_ = fraction;
     if (!lv_obj_has_flag(w_->face, LV_OBJ_FLAG_HIDDEN))
         draw_face();
-    bool show = fraction > 0.f;
+    // The bar only when the hold does something (keys: always)
+    const std::string &ps = snap_.print.state;
+    bool shutdown = !snap_.ready
+                    && snap_.state_message.compare(0, 8, "Shutdown") == 0;
+    bool useful = key_bar_ || ps == "printing" || ps == "paused"
+                  || (shutdown && backend_.can_restart());
+    bool show = fraction > 0.f && useful;
     set_visible(w_->hold_bar, show);
     if (show) {
         lv_bar_set_value(w_->hold_bar,
@@ -509,6 +552,14 @@ MiniUi::holding(float fraction)
                          LV_ANIM_OFF);
         lv_obj_move_foreground(w_->hold_bar);
     }
+}
+
+void
+MiniUi::key_holding(float fraction)
+{
+    key_bar_ = true;
+    holding(fraction);
+    key_bar_ = false;
 }
 
 void

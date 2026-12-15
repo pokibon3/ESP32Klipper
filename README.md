@@ -41,18 +41,19 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 | --- | --- | --- |
 | 印刷中 | 一時停止 | 中止 |
 | 一時停止中 | 再開 | 中止 |
-| 待機中 | 状態を 10 秒表示 | ボタン用のファイル（既定 `card_opt.gcode`）を印刷 |
+| 待機中 | 状態を 10 秒表示 | — |
 | シャットダウン | — | 再起動（`FIRMWARE_RESTART`） |
 
-ボタン用のファイルは printer.cfg で決められます（`""` にすると長押しで印刷しません）。
+**印刷ボタン（G7・G8）**：G7 と G8 に、GND との間でボタンをつなぎます（内部でプルアップ）。待機中に 1 秒長押しすると、printer.cfg でそのボタンに割り当てたファイルを印刷します。押している間は画面下のバーが伸びます。待機中の画面の下の行に、割り当て（`G7: card_opt  G8: card_opt_mama`）を出します。
 
 ```
 [gcode_macro _BUTTON]
-variable_hold_file: "card_opt.gcode"
+variable_g7_file: "card_opt.gcode"
+variable_g8_file: "card_opt_mama.gcode"
 gcode:
 ```
 
-動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=hold_file VALUE='"name.gcode"'` で変えることもできます。printer.cfg に `_BUTTON` が無ければ menuconfig の `Plotter → File printed by holding the button` を使います。長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
+`""` にすると、そのボタンでは印刷しません。動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=g7_file VALUE='"name.gcode"'` で変えることもできます。画面のボタンの長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
 
 ### Mainsail（ESP32-S3 のボード）
 

@@ -9,7 +9,8 @@
 //   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
 //     screen and its microSD card (PLOTTER_JC3248_SD)
 //   - AtomS3R (PLOTTER_BOARD_ATOMS3R): Mainsail, a 128x128 status screen
-//     and the button (pause / resume, hold: print PLOTTER_BUTTON_FILE)
+//     and the button (pause / resume, hold: cancel); keys on G7 / G8
+//     (held 1 s: print the file printer.cfg gives them)
 //     (no WiFi: not enough RAM next to the plotter without PSRAM)
 //
 // Startup: storage (/data, microSD) -> WiFi (started, not waited for) ->
@@ -327,7 +328,7 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
     // screen in its task, under the start-up screen
 #if CONFIG_PLOTTER_BOARD_ATOMS3R
     kl::boot::post([] {
-        static kl::MiniUi ui(backend, CONFIG_PLOTTER_BUTTON_FILE);
+        static kl::MiniUi ui(backend);
         ui.create();
         mini = &ui;
         if (wifi_reset_pending)
@@ -363,6 +364,22 @@ start_boot_screen()
         if (mini && !kl::boot::visible())
             mini->holding(f);
     };
+    // Keys to GND on G7 and G8: held 1 s while idle, print the file of
+    // [gcode_macro _BUTTON] variable_g7_file / variable_g8_file
+    for (int gpio : {7, 8}) {
+        atoms3r::Key k;
+        k.gpio = gpio;
+        k.hold_ms = 1000;
+        k.hold = [gpio] {
+            if (mini && !kl::boot::visible())
+                mini->key_hold("g" + std::to_string(gpio));
+        };
+        k.holding = [](float f) {
+            if (mini && !kl::boot::visible())
+                mini->key_holding(f);
+        };
+        button.keys.push_back(k);
+    }
 #if CONFIG_PLOTTER_NETWORK
     // Held while the board starts: reset the WiFi settings
     button.boot_holding = [](float f) {
