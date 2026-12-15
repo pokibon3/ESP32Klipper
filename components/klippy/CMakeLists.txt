@@ -17,7 +17,8 @@ if(ESP_PLATFORM)
     idf_component_register(
         SRCS ${KLIPPY_SRCS}
         INCLUDE_DIRS include
-        REQUIRES klippy_lite mcu_link chelper)
+        REQUIRES klippy_lite mcu_link chelper
+        PRIV_REQUIRES fatfs)
     target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -ffp-contract=off)
 else()
     add_library(klippy STATIC ${KLIPPY_SRCS})

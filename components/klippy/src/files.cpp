@@ -12,6 +12,8 @@
 #include <unistd.h>
 #ifndef ESP_PLATFORM
 #include <sys/statvfs.h>
+#else
+#include "esp_vfs_fat.h"
 #endif
 
 namespace kl {
@@ -356,9 +358,10 @@ PosixFileSystem::disk_usage(uint64_t *total, uint64_t *free_bytes)
     *free_bytes = (uint64_t)vs.f_bavail * vs.f_frsize;
     return true;
 #else
-    (void)total;
-    (void)free_bytes;
-    return false;
+    // FATFS has no statvfs: ask the volume the root lives on ("/data/gcodes" -> "/data")
+    size_t slash = root_.find('/', 1);
+    std::string base = slash == std::string::npos ? root_ : root_.substr(0, slash);
+    return esp_vfs_fat_info(base.c_str(), total, free_bytes) == ESP_OK;
 #endif
 }
 
