@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="820" viewBox="0 0 1120 820">
+<rect width="1120" height="820" fill="#fff"/>
+<text x="40" y="50" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="26" text-anchor="start" font-weight="bold" fill="#000">ペンプロッタ用 ソレノイドドライバ</text>
+<text x="40" y="78" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#444">SKR Pico の LASER 端子（GPIO20）でペンのソレノイドを駆動する</text>
+<rect x="60" y="190" width="90" height="180" fill="#fff" stroke="#000" stroke-width="2"/>
+<text x="105" y="175" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="16" text-anchor="middle" font-weight="bold" fill="#000">J1  XH 3P</text>
+<text x="105" y="400" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="middle" font-weight="normal" fill="#444">SKR Pico LASER へ</text>
+<text x="72" y="235" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">3</text>
+<text x="140" y="235" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="end" font-weight="normal" fill="#000">VCC</text>
+<text x="72" y="295" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">2</text>
+<text x="140" y="295" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="end" font-weight="normal" fill="#000">GND</text>
+<text x="72" y="345" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">1</text>
+<text x="140" y="345" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="end" font-weight="normal" fill="#000">PWM</text>
+<rect x="330" y="190" width="160" height="130" fill="#f6f6f6" stroke="#000" stroke-width="2"/>
+<text x="410" y="150" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="16" text-anchor="middle" font-weight="bold" fill="#000">U1  DC-DC コンバーター</text>
+<text x="410" y="170" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="middle" font-weight="normal" fill="#000">モジュール（12V → 4V）</text>
+<text x="340" y="235" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">VIN+</text>
+<text x="340" y="295" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">VIN−</text>
+<text x="480" y="235" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="end" font-weight="normal" fill="#000">VOUT+</text>
+<text x="480" y="295" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="end" font-weight="normal" fill="#000">VOUT−</text>
+<polyline points="150,230 330,230" fill="none" stroke="#000" stroke-width="2"/>
+<text x="240" y="222" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="middle" font-weight="bold" fill="#b00">+12V</text>
+<polyline points="150,290 200,290 200,312" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="186" y1="312" x2="214" y2="312" stroke="#000" stroke-width="2"/>
+<line x1="191" y1="318" x2="209" y2="318" stroke="#000" stroke-width="2"/>
+<line x1="196" y1="324" x2="204" y2="324" stroke="#000" stroke-width="2"/>
+<polyline points="330,290 290,290 290,312" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="276" y1="312" x2="304" y2="312" stroke="#000" stroke-width="2"/>
+<line x1="281" y1="318" x2="299" y2="318" stroke="#000" stroke-width="2"/>
+<line x1="286" y1="324" x2="294" y2="324" stroke="#000" stroke-width="2"/>
+<polyline points="490,290 540,290 540,312" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="526" y1="312" x2="554" y2="312" stroke="#000" stroke-width="2"/>
+<line x1="531" y1="318" x2="549" y2="318" stroke="#000" stroke-width="2"/>
+<line x1="536" y1="324" x2="544" y2="324" stroke="#000" stroke-width="2"/>
+<polyline points="490,230 710,230 710,300 860,300" fill="none" stroke="#000" stroke-width="2"/>
+<text x="600" y="222" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="middle" font-weight="bold" fill="#b00">+4V</text>
+<circle cx="710" cy="300" r="4.5" fill="#000"/>
+<polyline points="710,300 710,345" fill="none" stroke="#000" stroke-width="2"/>
+<polygon points="710,345 695,375 725,375" fill="#fff" stroke="#000" stroke-width="2"/>
+<line x1="694" y1="345" x2="726" y2="345" stroke="#000" stroke-width="3"/>
+<polyline points="710,375 710,420" fill="none" stroke="#000" stroke-width="2"/>
+<text x="686" y="357" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="end" font-weight="bold" fill="#000">D1</text>
+<text x="686" y="376" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="end" font-weight="normal" fill="#000">SS34</text>
+<text x="686" y="393" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#444">（ショットキー）</text>
+<circle cx="710" cy="420" r="4.5" fill="#000"/>
+<polyline points="710,420 860,420" fill="none" stroke="#000" stroke-width="2"/>
+<rect x="860" y="270" width="80" height="180" fill="#fff" stroke="#000" stroke-width="2"/>
+<text x="900" y="255" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="16" text-anchor="middle" font-weight="bold" fill="#000">J2  PH 2P</text>
+<text x="872" y="305" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">1</text>
+<text x="872" y="425" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">2</text>
+<polyline points="940,300 985,300 985,318" fill="none" stroke="#000" stroke-width="2"/>
+<polyline points="985,402 985,420 940,420" fill="none" stroke="#000" stroke-width="2"/>
+<path d="M985,318 a12,10.5 0 0 1 0,21" fill="none" stroke="#000" stroke-width="2"/>
+<path d="M985,339 a12,10.5 0 0 1 0,21" fill="none" stroke="#000" stroke-width="2"/>
+<path d="M985,360 a12,10.5 0 0 1 0,21" fill="none" stroke="#000" stroke-width="2"/>
+<path d="M985,381 a12,10.5 0 0 1 0,21" fill="none" stroke="#000" stroke-width="2"/>
+<text x="1008" y="355" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">ソレノイド</text>
+<text x="1008" y="374" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">（4V）</text>
+<text x="1008" y="393" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#444">1 番が +</text>
+<polyline points="710,420 710,488 692,488" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="692" y1="478" x2="692" y2="498" stroke="#000" stroke-width="3"/>
+<line x1="692" y1="510" x2="692" y2="530" stroke="#000" stroke-width="3"/>
+<line x1="692" y1="542" x2="692" y2="562" stroke="#000" stroke-width="3"/>
+<line x1="680" y1="482" x2="680" y2="558" stroke="#000" stroke-width="3"/>
+<polyline points="692,552 710,552 710,600" fill="none" stroke="#000" stroke-width="2"/>
+<polyline points="710,520 710,552" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="700" y1="520" x2="710" y2="520" stroke="#000" stroke-width="2"/>
+<polygon points="693,520 704,514 704,526" fill="#000"/>
+<line x1="696" y1="600" x2="724" y2="600" stroke="#000" stroke-width="2"/>
+<line x1="701" y1="606" x2="719" y2="606" stroke="#000" stroke-width="2"/>
+<line x1="706" y1="612" x2="714" y2="612" stroke="#000" stroke-width="2"/>
+<text x="728" y="515" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#000">Q1</text>
+<text x="728" y="534" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">AO3400</text>
+<text x="728" y="553" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#444">N-ch MOSFET</text>
+<text x="718" y="478" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#666">D</text>
+<text x="718" y="582" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#666">S</text>
+<text x="672" y="512" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#666">G</text>
+<polyline points="150,340 240,340 240,520 400,520" fill="none" stroke="#000" stroke-width="2"/>
+<text x="158" y="362" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#06c">Laser_PWM</text>
+<text x="250" y="440" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#06c">3.3V 信号</text>
+<text x="250" y="458" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#06c">（GPIO20）</text>
+<rect x="400" y="509" width="70" height="22" fill="#fff" stroke="#000" stroke-width="2"/>
+<text x="435" y="502" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="middle" font-weight="normal" fill="#000">R1  1kΩ</text>
+<polyline points="470,520 680,520" fill="none" stroke="#000" stroke-width="2"/>
+<circle cx="600" cy="520" r="4.5" fill="#000"/>
+<polyline points="600,520 600,550" fill="none" stroke="#000" stroke-width="2"/>
+<rect x="589" y="550" width="22" height="70" fill="#fff" stroke="#000" stroke-width="2"/>
+<text x="620" y="582" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">R2</text>
+<text x="620" y="601" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="normal" fill="#000">10kΩ</text>
+<polyline points="600,620 600,640" fill="none" stroke="#000" stroke-width="2"/>
+<line x1="586" y1="640" x2="614" y2="640" stroke="#000" stroke-width="2"/>
+<line x1="591" y1="646" x2="609" y2="646" stroke="#000" stroke-width="2"/>
+<line x1="596" y1="652" x2="604" y2="652" stroke="#000" stroke-width="2"/>
+<text x="40" y="700" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="15" text-anchor="start" font-weight="bold" fill="#000">メモ</text>
+<text x="40" y="726" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">・J1 のピンは SKR Pico の回路図（P12 Laser）による：1 = Laser_PWM（GPIO20、基板上で 100Ω 直列）、2 = GND、3 = VCC（電源入力）</text>
+<text x="40" y="750" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">・D1 はカソードを +4V 側に。ソレノイドの逆起電力を逃がす。電流に合うショットキー（SS34 など）</text>
+<text x="40" y="774" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">・AO3400 は VGS = 2.5V で ON 抵抗が規定されているので、3.3V の信号で駆動できる</text>
+<text x="40" y="798" font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, sans-serif" font-size="14" text-anchor="start" font-weight="normal" fill="#000">・SKR Pico を 24V で使うときは、DC-DC モジュールの入力定格と、ソレノイドの電流に対する出力電流を確かめる</text>
+</svg>
