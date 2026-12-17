@@ -1,6 +1,19 @@
-menu "CYD board (ESP32-2432S028R)"
+menu "CYD board (ESP32-2432S028R / ESP32-2432S032C)"
+    choice CYD_BOARD
+        prompt "Board"
+        default CYD_BOARD_2432S028R
+        config CYD_BOARD_2432S028R
+            bool "ESP32-2432S028R (2.8 inch, resistive touch XPT2046)"
+        config CYD_BOARD_2432S032C
+            bool "ESP32-2432S032C (3.2 inch, capacitive touch GT911)"
+            help
+                ST7789 on the same SPI pins as the 2.8 inch board,
+                backlight on GPIO27, GT911 touch on I2C (SDA 33, SCL 32,
+                RST 25, INT 21).
+    endchoice
     choice CYD_LCD_CONTROLLER
         prompt "Display controller"
+        default CYD_LCD_ST7789 if CYD_BOARD_2432S032C
         default CYD_LCD_ILI9341
         help
             ESP32-2432S028R boards come with either display controller
@@ -12,9 +25,11 @@ menu "CYD board (ESP32-2432S028R)"
     endchoice
     config CYD_LCD_PCLK_MHZ
         int "Display SPI clock (MHz)"
+        default 24 if CYD_BOARD_2432S032C
         default 40
     config CYD_LCD_MADCTL
         hex "Display MADCTL (orientation)"
+        default 0x60 if CYD_BOARD_2432S032C
         default 0x68 if CYD_LCD_ST7789
         default 0x28
         help
@@ -22,7 +37,8 @@ menu "CYD board (ESP32-2432S028R)"
             ST7789 panels need 0x68 (MY flipped against the ILI9341).
             0xE8: landscape rotated 180 degrees (MX + MY + MV + BGR).
             Same bits on both controllers; 0x20 / 0xE0 if red and blue are
-            swapped.
+            swapped.  ESP32-2432S032C (RGB panel): 0x60 landscape, 0xA0
+            rotated 180 degrees.
     config CYD_LCD_INVERT
         bool "Invert display colors"
         default y if CYD_LCD_ST7789
@@ -34,18 +50,44 @@ menu "CYD board (ESP32-2432S028R)"
         bool "Touch: swap X and Y"
         default y if CYD_LCD_ST7789
         default n
+        help
+            For both touch controllers: the panel is portrait, the screen
+            landscape.
+    config CYD_TOUCH_MIRROR_X
+        bool "Touch: mirror X (GT911)"
+        depends on CYD_BOARD_2432S032C
+        default n
+    config CYD_TOUCH_MIRROR_Y
+        bool "Touch: mirror Y (GT911)"
+        depends on CYD_BOARD_2432S032C
+        default y
     config CYD_TOUCH_X_MIN
+        depends on CYD_BOARD_2432S028R
         int "Touch: raw value at the left edge"
         default 200
     config CYD_TOUCH_X_MAX
+        depends on CYD_BOARD_2432S028R
         int "Touch: raw value at the right edge"
         default 3700
     config CYD_TOUCH_Y_MIN
+        depends on CYD_BOARD_2432S028R
         int "Touch: raw value at the top edge"
         default 240
     config CYD_TOUCH_Y_MAX
+        depends on CYD_BOARD_2432S028R
         int "Touch: raw value at the bottom edge"
         default 3800
+    config CYD_SPEAKER_GPIO
+        int "Speaker GPIO (-1: none)"
+        default 26
+        help
+            The SPEAK connector's amplifier input (GPIO26 on both boards,
+            the DAC's channel 2; the speaker needs the DAC, so only 26
+            works).
+    config CYD_SPEAKER_VOLUME
+        int "Speaker volume (% of the DAC's full swing)"
+        range 1 100
+        default 30
     config CYD_TOUCH_SHOW
         bool "Show a dot where the screen is touched (calibration check)"
         default n

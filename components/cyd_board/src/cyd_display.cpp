@@ -1,5 +1,5 @@
-// CYD display (ILI9341 or ST7789) and touch (XPT2046) drivers for LVGL 8, and the
-// LVGL task (see cyd_display.hpp).
+// CYD display (ILI9341 or ST7789) and touch (XPT2046 or GT911) drivers for
+// LVGL 8, and the LVGL task (see cyd_display.hpp).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -11,6 +11,9 @@
 #include <cstdio>
 
 #include "driver/gpio.h"
+#if CONFIG_CYD_BOARD_2432S032C
+#include "driver/i2c_master.h"
+#endif
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_io_spi.h"
@@ -37,11 +40,21 @@ constexpr int W = 320, H = 240;
 // Display (SPI2)
 constexpr gpio_num_t LCD_SCLK = GPIO_NUM_14, LCD_MOSI = GPIO_NUM_13,
                      LCD_MISO = GPIO_NUM_12, LCD_CS = GPIO_NUM_15,
-                     LCD_DC = GPIO_NUM_2, LCD_BL = GPIO_NUM_21;
-// Touch (bit-banged)
+                     LCD_DC = GPIO_NUM_2;
+#if CONFIG_CYD_BOARD_2432S032C
+constexpr gpio_num_t LCD_BL = GPIO_NUM_27;
+constexpr int LCD_SPI_MODE = 3; // as in the vendor's board definition
+// GT911 touch (I2C0)
+constexpr gpio_num_t TP_SDA = GPIO_NUM_33, TP_SCL = GPIO_NUM_32,
+                     TP_RST = GPIO_NUM_25, TP_INT = GPIO_NUM_21;
+#else
+constexpr gpio_num_t LCD_BL = GPIO_NUM_21;
+constexpr int LCD_SPI_MODE = 0;
+// XPT2046 touch (bit-banged)
 constexpr gpio_num_t TP_CLK = GPIO_NUM_25, TP_MOSI = GPIO_NUM_32,
                      TP_MISO = GPIO_NUM_39, TP_CS = GPIO_NUM_33,
                      TP_IRQ = GPIO_NUM_36;
+#endif
 
 esp_lcd_panel_io_handle_t lcd_io;
 lv_disp_drv_t disp_drv;
@@ -88,7 +101,7 @@ lcd_init()
     esp_lcd_panel_io_spi_config_t io = {};
     io.cs_gpio_num = LCD_CS;
     io.dc_gpio_num = LCD_DC;
-    io.spi_mode = 0;
+    io.spi_mode = LCD_SPI_MODE;
     io.pclk_hz = CONFIG_CYD_LCD_PCLK_MHZ * 1000 * 1000;
     io.trans_queue_depth = 4;
     io.on_color_trans_done = on_color_done;
@@ -163,6 +176,133 @@ wait_cb(lv_disp_drv_t *)
     wait_us += esp_timer_get_time() - t0;
 }
 
+int
+map_axis(int v, int lo, int hi, int size)
+{
+    int r = (v - lo) * (size - 1) / (hi - lo);
+    return r < 0 ? 0 : r >= size ? size - 1 : r;
+}
+
+#if CONFIG_CYD_BOARD_2432S032C
+/****************************************************************
+ * GT911 touch
+ ****************************************************************/
+
+i2c_master_dev_handle_t gt911;
+int gt_w = 240, gt_h = 320; // the panel's portrait resolution
+
+bool
+gt_read(uint16_t reg, uint8_t *buf, size_t len)
+{
+    uint8_t r[2] = {(uint8_t)(reg >> 8), (uint8_t)reg};
+    return i2c_master_transmit_receive(gt911, r, 2, buf, len, 20) == ESP_OK;
+}
+
+bool
+gt_write(uint16_t reg, uint8_t v)
+{
+    uint8_t b[3] = {(uint8_t)(reg >> 8), (uint8_t)reg, v};
+    return i2c_master_transmit(gt911, b, 3, 20) == ESP_OK;
+}
+
+void
+tp_init()
+{
+    // Reset with INT low: the GT911 takes I2C address 0x5D
+    gpio_config_t out = {};
+    out.pin_bit_mask = (1ULL << TP_RST) | (1ULL << TP_INT);
+    out.mode = GPIO_MODE_OUTPUT;
+    gpio_config(&out);
+    gpio_set_level(TP_INT, 0);
+    gpio_set_level(TP_RST, 0);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    gpio_set_level(TP_RST, 1);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    gpio_set_direction(TP_INT, GPIO_MODE_INPUT); // read by polling
+    vTaskDelay(pdMS_TO_TICKS(50));
+
+    i2c_master_bus_config_t bc = {};
+    bc.i2c_port = I2C_NUM_0;
+    bc.sda_io_num = TP_SDA;
+    bc.scl_io_num = TP_SCL;
+    bc.clk_source = I2C_CLK_SRC_DEFAULT;
+    bc.glitch_ignore_cnt = 7;
+    bc.flags.enable_internal_pullup = true;
+    i2c_master_bus_handle_t bus;
+    if (i2c_new_master_bus(&bc, &bus) != ESP_OK) {
+        printf("cyd: I2C init failed\n");
+        return;
+    }
+    // 0x5D after the reset above; 0x14 if the board strapped it otherwise
+    for (uint16_t addr : {0x5D, 0x14}) {
+        if (i2c_master_probe(bus, addr, 20) != ESP_OK)
+            continue;
+        i2c_device_config_t dc = {};
+        dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+        dc.device_address = addr;
+        dc.scl_speed_hz = 400000;
+        if (i2c_master_bus_add_device(bus, &dc, &gt911) != ESP_OK)
+            break;
+        // Product id ("911") and the resolution in its configuration
+        uint8_t id[4] = {}, res[4] = {};
+        gt_read(0x8140, id, 3);
+        if (gt_read(0x8048, res, 4)) {
+            int w = res[0] | res[1] << 8, h = res[2] | res[3] << 8;
+            if (w > 0 && h > 0) {
+                gt_w = w;
+                gt_h = h;
+            }
+        }
+        printf("cyd: GT911 \"%s\" at 0x%02X, %dx%d\n", (char *)id,
+               (unsigned)addr, gt_w, gt_h);
+        return;
+    }
+    printf("cyd: no GT911 touch controller found\n");
+}
+
+void
+touch_cb(lv_indev_drv_t *, lv_indev_data_t *data)
+{
+    // The GT911 reports about every 10 ms; between reports the touch keeps
+    // its last state
+    static int last_x, last_y;
+    static bool pressed;
+    uint8_t st = 0;
+    if (gt911 && gt_read(0x814E, &st, 1) && (st & 0x80)) {
+        pressed = false;
+        if ((st & 0x0F) > 0) {
+            uint8_t p[4];
+            if (gt_read(0x8150, p, 4)) {
+                // Panel coordinates (portrait) to the landscape screen
+                int px = p[0] | p[1] << 8, py = p[2] | p[3] << 8;
+                int pw = gt_w, ph = gt_h;
+#if CONFIG_CYD_TOUCH_SWAP_XY
+                std::swap(px, py);
+                std::swap(pw, ph);
+#endif
+#if CONFIG_CYD_TOUCH_MIRROR_X
+                px = pw - 1 - px;
+#endif
+#if CONFIG_CYD_TOUCH_MIRROR_Y
+                py = ph - 1 - py;
+#endif
+                last_x = map_axis(px, 0, pw - 1, W);
+                last_y = map_axis(py, 0, ph - 1, H);
+                pressed = true;
+                if (touch_dot) {
+                    lv_obj_set_pos(touch_dot, last_x - 4, last_y - 4);
+                    lv_obj_clear_flag(touch_dot, LV_OBJ_FLAG_HIDDEN);
+                }
+            }
+        }
+        gt_write(0x814E, 0); // ready for the next report
+    }
+    data->state = pressed ? LV_INDEV_STATE_PR : LV_INDEV_STATE_REL;
+    data->point.x = last_x;
+    data->point.y = last_y;
+}
+
+#else
 /****************************************************************
  * XPT2046 touch
  ****************************************************************/
@@ -216,13 +356,6 @@ median3(int a, int b, int c)
     return a > b ? a : b;
 }
 
-int
-map_axis(int v, int lo, int hi, int size)
-{
-    int r = (v - lo) * (size - 1) / (hi - lo);
-    return r < 0 ? 0 : r >= size ? size - 1 : r;
-}
-
 void
 touch_cb(lv_indev_drv_t *, lv_indev_data_t *data)
 {
@@ -254,6 +387,8 @@ touch_cb(lv_indev_drv_t *, lv_indev_data_t *data)
     data->point.y = last_y;
 }
 
+#endif // touch controller
+
 void
 ui_task(void *)
 {
@@ -281,6 +416,11 @@ ui_task(void *)
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_POINTER;
     indev_drv.read_cb = touch_cb;
+    if (task_cfg.on_click)
+        indev_drv.feedback_cb = [](lv_indev_drv_t *, uint8_t code) {
+            if (code == LV_EVENT_CLICKED)
+                task_cfg.on_click();
+        };
     lv_indev_drv_register(&indev_drv);
 
     size_t heap1 = heap_caps_get_free_size(MALLOC_CAP_8BIT);

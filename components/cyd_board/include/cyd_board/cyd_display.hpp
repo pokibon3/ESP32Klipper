@@ -1,8 +1,12 @@
-// CYD (ESP32-2432S028R) display + touch for LVGL.
+// CYD display + touch for LVGL (board chosen in menuconfig).
 //
-//   ILI9341 or ST7789 (menuconfig) 320x240 on SPI2: SCLK 14, MOSI 13, MISO 12, CS 15, DC 2, BL 21
-//   XPT2046 touch (bit-banged, keeps SPI3 for the SD card):
-//       CLK 25, MOSI 32, MISO 39, CS 33, IRQ 36
+//   ESP32-2432S028R (2.8 inch):
+//     ILI9341 or ST7789 320x240 on SPI2: SCLK 14, MOSI 13, MISO 12, CS 15, DC 2, BL 21
+//     XPT2046 touch (bit-banged, keeps SPI3 for the SD card):
+//         CLK 25, MOSI 32, MISO 39, CS 33, IRQ 36
+//   ESP32-2432S032C (3.2 inch):
+//     ST7789 240x320 (shown 320x240) on SPI2: same pins, BL 27
+//     GT911 capacitive touch on I2C0: SDA 33, SCL 32, RST 25, INT 21
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 #pragma once
@@ -17,6 +21,8 @@ struct UiTaskConfig {
     int priority = 2;    // below the klippy and step generation tasks
     int stack = 5120;    // ~3 KB used
     int lines = 8;       // display lines per draw buffer (320 * 2 bytes each)
+    // Called in the UI task when a button, tab etc. is clicked (sound)
+    std::function<void()> on_click;
 };
 
 // Start LVGL with the display and touch in a new task.  build() runs in
