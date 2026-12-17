@@ -10,7 +10,7 @@ import math
 for l in open(f):
     l=l.split(';')[0].strip()
     if not l: continue
-    c=l.split()[0].upper()
+    c=re.match(r'[A-Za-z]+[0-9]*',l).group(0).upper()
     if c in('M3','M03'): pen=True
     elif c=='M5': pen=False
     elif c in('G0','G00','G1','G01'):
