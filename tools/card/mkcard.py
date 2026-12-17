@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """秋葉原ロボット部の名刺 (AKBROBOT) -> pen plotter G-code.
 
-    python3 tools/card/mkcard.py examples/akbrobot_card.gcode
-    python3 tools/card/gcode_preview.py examples/akbrobot_card.gcode card.svg
+    python3 tools/card/mkcard.py gcodes/akbrobot_card.gcode
+    python3 tools/card/gcode_preview.py gcodes/akbrobot_card.gcode card.svg
 
-In the style of klipper.pochitron/gcodes/card_opt.gcode: M3 pen down,
+In the style of gcodes/card_opt.gcode: M3 pen down,
 M5 pen up, draw F3000, travel F4000, X 0.7..78.7, gaps <= 0.2 mm joined.
 
   - logo: outlines of akb_logo.svg (docs/秋葉原ロボット部.svg mirrored back,

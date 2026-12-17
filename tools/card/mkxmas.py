@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Christmas card for the pen plotter, traced from an ink illustration.
 
-    python3 tools/card/mkxmas.py klipper.pochitron/gcodes/xmas_card.gcode [preview.png]
+    python3 tools/card/mkxmas.py gcodes/xmas_card.gcode [preview.png]
 
 Needs numpy, opencv-python-headless and scikit-image (pip install them in
 a venv); the rest is plotlib.py, like mkcard.py.
@@ -10,7 +10,7 @@ a venv); the rest is plotlib.py, like mkcard.py.
     rabbit, a robot with a lantern, "Merry Christmas"), cropped to what is
     drawn and spread over the whole card
   - the robot and its lantern are replaced by Stack-chan, the polylines of
-    klipper.pochitron/gcodes/Stackchan.gcode
+    gcodes/Stackchan.gcode
   - Stack-chan's Santa hat, snowflakes, sparkles and snow in the empty
     sky, drawn by the pen
   - the QR code of https://x.com/pokibon (qr_x.svg) at the bottom right, as
@@ -87,7 +87,7 @@ def gcode_polylines(f):
             x, y = nx, ny
     return out
 
-STACKCHAN = os.path.join(HERE, '..', '..', 'klipper.pochitron', 'gcodes', 'Stackchan.gcode')
+STACKCHAN = os.path.join(HERE, '..', '..', 'gcodes', 'Stackchan.gcode')
 sc = [pl for pl in gcode_polylines(STACKCHAN)
       if all(16.8 <= x <= 36.3 and 3.5 <= y <= 22.7 and not (x > 34.3 and y > 18.7)
              for x, y in pl)]

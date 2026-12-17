@@ -3,7 +3,8 @@
 
     www/      Mainsail (text files gzip-compressed, served as-is)
     config/   printer.cfg
-    gcodes/   examples/*.gcode (and files given with --gcode)
+    gcodes/   gcodes/{square,circle_test,akbrobot_card}.gcode (and files
+              given with --gcode)
 
     python3 tools/make_plotter_fs.py [--mainsail build/mainsail]
         [--config config/skr_pico_corexy_penplotter.cfg] [--out build/plotter_fs]
@@ -39,6 +40,10 @@ DROP_PREFIXES = ("Heightmap-", "Hlsstreamer-", "HtmlIframe-", "HtmlVideo-",
                  "WebrtcCameraStreamer-", "WebrtcGo2rtc-", "WebrtcMediaMTX-")
 DROP_PATHS = ("img/themes/sidebarBackground-vzbot.png",)
 
+# From gcodes/: the small examples only, so that the image fits the 4 MB
+# boards' partition
+BUILTIN_GCODES = ("akbrobot_card.gcode", "circle_test.gcode", "square.gcode")
+
 
 def dropped(rel_dir, name):
     path = name if rel_dir == "." else rel_dir + "/" + name
@@ -63,10 +68,9 @@ def main():
     for d in ("www", "config", "gcodes"):
         os.makedirs(os.path.join(a.out, d))
     shutil.copy(a.config, os.path.join(a.out, "config", "printer.cfg"))
-    examples = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "..", "examples")
-    gcodes = [os.path.join(examples, f) for f in sorted(os.listdir(examples))
-              if f.endswith(".gcode")] + a.gcode
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "..", "gcodes")
+    gcodes = [os.path.join(src, f) for f in BUILTIN_GCODES] + a.gcode
     for g in gcodes:
         shutil.copy(g, os.path.join(a.out, "gcodes", os.path.basename(g)))
     total = left_out = 0

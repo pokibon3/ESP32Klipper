@@ -232,7 +232,7 @@ Klipper 本家の MCU コードを Mac 上で動かす「仮想 MCU」を相手�
    - 起動時のログは `--log` のファイルに入る。つながった後のログは `http://<IP>/server/files/klippy.log`（ESP32-S3 のボード）
 4. 使う：Mainsail（`http://<IP>/`）や画面から印刷する。curl でも送れる
    ```sh
-   curl -F "file=@examples/square.gcode" http://<IP>/server/files/upload
+   curl -F "file=@gcodes/square.gcode" http://<IP>/server/files/upload
    curl -X POST "http://<IP>/printer/print/start?filename=square.gcode"
    ```
 
@@ -264,7 +264,7 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
-| `examples/` | G-code の例 |
+| `gcodes/` | G-code（例、名刺、クリスマスカード、前のプロッタのファイル） |
 | `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`）、JC3248W535 のリモコン（`jc3248-remote/`） |
 | `host/` | 同じコードの Mac 版（試験用） |
 

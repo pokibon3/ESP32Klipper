@@ -160,7 +160,7 @@ CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料�
 | GND（黒） | — | GND |  |
 | 5V（赤） | — | 接続しない |  |
 
-Grove の線の色とピンの対応（白＝G1、黄＝G2）は実機で確認済み（2026-12-10）。この配線で SKR Pico と通信し、pochitron2 でセンサレスの原点復帰（G28）から名刺の G-code（`examples/akbrobot_card.gcode`）の描画まで動いた（2026-12-13）。
+Grove の線の色とピンの対応（白＝G1、黄＝G2）は実機で確認済み（2026-12-10）。この配線で SKR Pico と通信し、pochitron2 でセンサレスの原点復帰（G28）から名刺の G-code（`gcodes/akbrobot_card.gcode`）の描画まで動いた（2026-12-13）。
 
 ## 3. ソフトウェアアーキテクチャ
 
