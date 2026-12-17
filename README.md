@@ -202,6 +202,8 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 
 **リモコン（JC3248W535）**：`tools/jc3248-remote/` は、JC3248W535 でプロッタを動かすときと同じタッチ画面（5 つのタブ）を、別の JC3248W535 でリモコンとして使うファームです（ESP-IDF）。本体の Moonraker 互換 API に Mainsail と同じ WebSocket でつなぎ、状態の表示、ファイルを選んでの印刷、ジョグ、ペン、マクロ、非常停止ができます。既定では `pochitron2` につなぎ、相手はゲートウェイ（192.168.4.1）です。menuconfig で本体のアドレスを入れれば家の WiFi 経由でも使えます。WiFi は画面の System → WiFi でも選べます。詳しくはその README。
 
+**リモコン（ESP32-2432S032C）**：`tools/cyd32-remote/` は、同じ画面を 3.2 インチの CYD（静電容量タッチ、320×240）で使うリモコンです。通信の部分は JC3248W535 のリモコンと共通（`components/plotter_remote/`）です。タッチ音と印刷完了のファンファーレも鳴ります。詳しくはその README。
+
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
 - 切り替え：System → WiFi の **AP mode**（戻すときは **Use WiFi**）、または `/wifi` ページの「Use as access point」（AtomS3R はこちらだけ）。再起動しても保たれる
@@ -262,10 +264,11 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/mcu_link/` | MCU との通信（本家の `serialqueue.c` + C++ 移植） |
 | `components/moonraker/` | Moonraker 互換 API |
 | `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
+| `components/plotter_remote/` | リモコンの通信（本体の Moonraker 互換 API に WebSocket でつなぐ）と WiFi |
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `gcodes/` | G-code（例、名刺、クリスマスカード、前のプロッタのファイル） |
-| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`）、JC3248W535 のリモコン（`jc3248-remote/`） |
+| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`）、JC3248W535 と ESP32-2432S032C のリモコン（`jc3248-remote/`、`cyd32-remote/`） |
 | `host/` | 同じコードの Mac 版（試験用） |
 
 ## ライセンス
