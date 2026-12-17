@@ -398,7 +398,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 
 | レベル | 内容 | 初版 |
 | --- | --- | --- |
-| L1 書式 | INI 形式、複数行の値、`#` と `;` のコメント、`[include *.cfg]`、末尾の `#*#` SAVE\_CONFIG ブロック | 対応 |
+| L1 書式 | INI 形式、複数行の値、`#` と `;` のコメント、末尾の `#*#` SAVE\_CONFIG ブロック | 対応。`[include *.cfg]` は未対応（下記） |
 | L2 意味 | 対応セクションのオプション名・既定値・範囲チェック。未使用オプションはエラー | 対応 |
 | L3 マクロ | `[gcode_macro]` と `[delayed_gcode]` の Jinja2 | サブセット（第 7 章） |
 | L4 運用 | Mainsail での編集、`SAVE_CONFIG`、`RESTART`、`FIRMWARE_RESTART` での再読み込み | 対応 |
@@ -412,7 +412,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 | Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | `[pause_resume]` は実装済み。`display_status`・`idle_timeout` は状態オブジェクトだけ返す。`[respond]` は未実装 |
 | 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | 未実装（警告して読み飛ばす） |
 | あると便利 | `[fan]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[delayed_gcode]`、`[save_variables]` | 未実装（警告して読み飛ばす） |
-| 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす。`[include]` も未対応 |
+| 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす |
 
 **パーサ仕様**
 
@@ -420,6 +420,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 - 同じセクションが複数あれば後の値で上書きし、`#*#` ブロックの内容が最後に優先される
 - エラーは「ファイル名・セクション・オプション」を示して、UI と Mainsail に出す
 - ファイルは SD の `/sd/config/printer.cfg`。Mainsail の設定エディタからは `config` ルートとして見せる
+- `[include]`：パーサ（`ConfigFile::parse`）は読み込み関数を渡せば別ファイルを読めるが、ファームは渡していない（`Printer::load_config` が `ConfigFile::load(text, filename)` を呼ぶだけ）。そのため `[include ...]` を書くと「Include file '...' does not exist」の読み込みエラーになる。知らないセクションと違い、読み飛ばしはしない
 
 **ホスト固有の解釈**
 
@@ -599,7 +600,7 @@ Jinja2 全体は重すぎるので、マクロで実際に使われる範囲を 
 | フィルタ | `int`、`float`、`string`、`default`、`round`、`abs`、`lower`、`upper`、`length`、`join` |
 | 参照 | `params.X`、`rawparams`、`printer.<オブジェクト>.<フィールド>`、`printer["gcode_macro FOO"].var`、`variable_*` |
 | 組み込み | `action_respond_info`、`action_raise_error`、`action_emergency_stop` |
-| 未対応 | `{% macro %}`、`{% include %}`、継承、任意の Python メソッド呼び出し（よく使う `.get()`、`.lower()`、`.split()` などは個別対応） |
+| 未対応 | `{% macro %}`、`{% include %}`、継承、任意の Python メソッド呼び出し（個別に対応したのは文字列の `.lower()` `.upper()` `.strip()` `.split()` `.replace()` `.startswith()` `.endswith()` `.find()` `.isdigit()` と辞書の `.get()` `.keys()` `.values()` `.items()`） |
 
 - `printer` 参照は各モジュールの `get_status()` をそのまま使うので、Moonraker の状態オブジェクトと中身が揃う
 - `variable_*` は Klipper と同じく Python リテラルとして解釈する（数値、文字列、リスト、辞書、True/False/None）
@@ -908,7 +909,7 @@ AtomS3R は G-code を置く場所を広げるため、アプリの領域を 3MB
 
 | パス | 内容 |
 | --- | --- |
-| `/sd/config/` | printer.cfg、include ファイル、`mainsail.cfg` |
+| `/sd/config/` | printer.cfg（`[include]` は未対応なので 1 ファイルにまとめる） |
 | `/sd/gcodes/` | G-code（Moonraker の `gcodes` ルート） |
 | `/sd/www/` | Mainsail の配信ファイル（CYD） |
 | `/sd/db/` | Moonraker 互換データベース、履歴、`save_variables` |

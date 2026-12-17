@@ -212,14 +212,14 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | 式 | 数値、文字列、リスト、辞書、`None` `True` `False`、`+ - * / // % **`、文字列の `%` 書式、比較、`in` `not in`、`and` `or` `not`、三項演算、属性と添字、関数呼び出し |
 | フィルタ | `default`(`d`) `float` `int` `string` `lower` `upper` `round` `abs` `length` `count` `join` `list` `min` `max` `sum` `replace` `trim` `first` `last` |
 | テスト | `is defined` `undefined` `none` `number` `string` `boolean` `even` `odd` |
-| メソッド | 文字列の `lower()` `upper()` `strip()` `replace()` `startswith()` `endswith()` `find()` `isdigit()` `count()`、辞書の `get()` `keys()` `values()` `items()` |
+| メソッド | 文字列の `lower()` `upper()` `strip()` `split()` `replace()` `startswith()` `endswith()` `find()` `isdigit()`、辞書の `get()` `keys()` `values()` `items()` |
 | 関数 | `range()` `action_respond_info()` `action_raise_error()` `action_emergency_stop()` |
 | 参照 | `params`、`rawparams`、`printer.<オブジェクト>`、`printer["gcode_macro 名前"].変数` |
 
 使えないもの：
 
 - `{% macro %}` `{% include %}` `{% import %}` `{% extends %}`、`{% filter %}` `{% with %}` `{% raw %}`
-- 上の表に無いフィルタやメソッド（例：`split()`、`format()`、`map`、`select`）
+- 上の表に無いフィルタやメソッド（例：`format()`、`join()` メソッド、`map`、`select`）
 - `action_call_remote_method()` は何もしません
 
 マクロの中から読める `printer` のオブジェクト：
