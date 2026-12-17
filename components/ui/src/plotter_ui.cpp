@@ -488,7 +488,7 @@ PlotterUi::build_status(lv_obj_t *tab)
         slower,
         [](lv_event_t *e) {
             auto *self = (PlotterUi *)lv_event_get_user_data(e);
-            self->set_speed(self->snap_.speed_factor - 10.);
+            self->set_speed(self->snap_.speed_factor - 50.);
         },
         LV_EVENT_CLICKED, this);
     lv_obj_t *faster = make_button(row, LV_SYMBOL_PLUS,
@@ -499,7 +499,7 @@ PlotterUi::build_status(lv_obj_t *tab)
         faster,
         [](lv_event_t *e) {
             auto *self = (PlotterUi *)lv_event_get_user_data(e);
-            self->set_speed(self->snap_.speed_factor + 10.);
+            self->set_speed(self->snap_.speed_factor + 50.);
         },
         LV_EVENT_CLICKED, this);
     set_visible(row, false);
@@ -771,9 +771,9 @@ PlotterUi::build_move(lv_obj_t *tab)
 void
 PlotterUi::set_speed(double percent)
 {
-    // 10 % steps from the current value, 10..300 %
-    percent = std::round(percent / 10.) * 10.;
-    percent = percent < 10. ? 10. : percent > 300. ? 300. : percent;
+    // 50 % steps from the current value, 50..300 %
+    percent = std::round(percent / 50.) * 50.;
+    percent = percent < 50. ? 50. : percent > 300. ? 300. : percent;
     char buf[32];
     snprintf(buf, sizeof(buf), "M220 S%d", (int)percent);
     backend_.run_gcode(buf);
