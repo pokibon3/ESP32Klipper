@@ -180,6 +180,41 @@ def mixed(text, x, line_top, fs, lh, bold=None):
             x = kanji(ch, x, top, fs, bold)
     return x
 
+# Text in a TrueType font (ttfont.py), filled: each glyph's outline, then
+# horizontal hatching `hatch` apart inside it (nonzero winding)
+def tt_width(font, text, fs):
+    return sum(font.advance(c) for c in text) * fs
+
+def tt_text(font, text, x, base, fs, hatch, line=True):
+    """Draw text filled; returns the x after it."""
+    if line:
+        part(text)
+    for ch in text:
+        char()
+        cs = [[(x + px * fs, base - py * fs) for px, py in c]
+              for c in font.contours(ch, seg=0.15 / fs)]
+        for c in cs:
+            add(c)
+        edges = [(a, b) for c in cs for a, b in zip(c, c[1:]) if a[1] != b[1]]
+        if edges:
+            y0 = min(min(a[1], b[1]) for a, b in edges)
+            y1 = max(max(a[1], b[1]) for a, b in edges)
+            yy = y0 + hatch / 2
+            while yy < y1:
+                xs = []
+                for a, b in edges:
+                    if (a[1] <= yy) != (b[1] <= yy):
+                        t = (yy - a[1]) / (b[1] - a[1])
+                        xs.append((a[0] + t * (b[0] - a[0]), 1 if b[1] > a[1] else -1))
+                xs.sort(); w = 0
+                for i, (xx, d) in enumerate(xs[:-1]):
+                    w += d
+                    if w != 0 and xs[i + 1][0] - xx > hatch:
+                        add([(xx + hatch / 2, yy), (xs[i + 1][0] - hatch / 2, yy)])
+                yy += hatch
+        x += font.advance(ch) * fs
+    return x
+
 # QR codes: filled with horizontal hatching 0.1 mm apart
 HATCH = 0.1
 def qr_modules(svg):
@@ -305,11 +340,12 @@ def tour(pp, start):
                     improved = True
     return seq, E(n - 1)
 
-def write_gcode(OUT, title, compact=False):
+def write_gcode(OUT, title, compact=False, first=(), last=()):
     """Order the strokes and write OUT; title: the first comment lines, where
     {bounds} becomes the X and Y the pen draws in.  compact: no spaces and
     no trailing zeros in the moves (G1X12.3Y4.56: Klipper reads it), for a
-    smaller file."""
+    smaller file.  first, last: labels of the parts to draw before all the
+    others and after them (the nearest of them next, as for the others)."""
     paths = [[to_mm(p) for p in pl] for pl in strokes]
     keep = [i for i, pl in enumerate(paths) if len(pl) > 1]
     gs = [groups[i] for i in keep]; paths = [rdp(paths[i]) for i in keep]
@@ -317,9 +353,13 @@ def write_gcode(OUT, title, compact=False):
     for (g, c), p in zip(gs, paths):
         parts.setdefault(g, {}).setdefault(c, []).append(p)
     order = []; pos = (0., 0.); left = set(parts)   # order: [(part, polyline)]
+    def rank(g):
+        return 0 if LABEL[g] in first else 2 if LABEL[g] in last else 1
     while left:
-        g = min(left, key=lambda g: min(min(dist(p[0], pos), dist(p[-1], pos))
-                                        for pp in parts[g].values() for p in pp))
+        r0 = min(rank(g) for g in left)
+        g = min((g for g in left if rank(g) == r0),
+                key=lambda g: min(min(dist(p[0], pos), dist(p[-1], pos))
+                                  for pp in parts[g].values() for p in pp))
         left.discard(g)
         for c in sorted(parts[g]):    # a line's characters left to right
             pp = parts[g][c]
