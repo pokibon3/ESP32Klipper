@@ -1,7 +1,7 @@
 // UiBackend on the plotter's Moonraker API (see remote_backend.hpp).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
-#include "remote_backend.hpp"
+#include "plotter_remote/remote_backend.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -15,7 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "remote_wifi.hpp"
+#include "plotter_remote/remote_wifi.hpp"
 
 namespace {
 
@@ -504,7 +504,7 @@ RemoteBackend::system_info()
 {
     std::vector<std::string> l;
     char buf[96];
-    l.push_back("Pochitron2 Remote (JC3248W535)");
+    l.push_back(std::string("Pochitron2 Remote (") + board_ + ")");
     bool online;
     {
         std::lock_guard<std::mutex> g(lock_);

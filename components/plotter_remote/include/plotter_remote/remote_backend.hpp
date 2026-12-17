@@ -22,6 +22,9 @@ struct cJSON;
 
 class RemoteBackend : public kl::UiBackend {
 public:
+    // board: shown on the System tab ("JC3248W535")
+    explicit RemoteBackend(const char *board) : board_(board) {}
+
     // Starts the WebSocket task (it waits for WiFi)
     void start();
 
@@ -77,4 +80,5 @@ private:
     bool connected_ = false;
     std::string url_;
     void *client_ = nullptr; // esp_websocket_client_handle_t
+    const char *board_;
 };

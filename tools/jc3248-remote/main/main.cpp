@@ -10,11 +10,11 @@
 #include "nvs_flash.h"
 
 #include "jc3248_board/jc3248_display.hpp"
-#include "remote_backend.hpp"
-#include "remote_wifi.hpp"
+#include "plotter_remote/remote_backend.hpp"
+#include "plotter_remote/remote_wifi.hpp"
 #include "ui/plotter_ui.hpp"
 
-static RemoteBackend backend;
+static RemoteBackend backend("JC3248W535");
 
 extern "C" void
 app_main()

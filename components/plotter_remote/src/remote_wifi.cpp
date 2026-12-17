@@ -1,7 +1,7 @@
 // WiFi station for the remote (see remote_wifi.hpp).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
-#include "remote_wifi.hpp"
+#include "plotter_remote/remote_wifi.hpp"
 
 #include <algorithm>
 #include <cstdio>
