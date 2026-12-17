@@ -17,7 +17,7 @@ CYD（ESP32-2432S028R）または M5Stack CoreS3 を Raspberry Pi＋Klippy の�
 
 **非目標**
 
-- G-code の最適化（経路並べ替え、ペンアップ移動の削減など）
+- ファームでの G-code の最適化（経路並べ替え、ペンアップ移動の削減など）。ファームは受け取った G-code を書かれた順に描く。最適化は G-code を作る側で行う（名刺やカードは `tools/card/` のスクリプトが書き出す前に並べ替える）
 - ヒーター、押出機、ベッドメッシュなど 3D プリンタ固有の機能
 - pressure advance、複数 MCU、共振の測定（Input Shaper は測定済みの値の適用のみ対応）
 - Klippy（Python）の移植。必要な部分を C/C++ で再実装する
