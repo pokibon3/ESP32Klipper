@@ -19,11 +19,4 @@ menu "Guition JC3248W535 board"
     config JC3248_TOUCH_SHOW
         bool "Show a dot where the screen is touched (check)"
         default n
-    config JC3248_SPEAKER_VOLUME
-        int "Speaker volume (% of full scale)"
-        range 0 100
-        default 30
-        help
-            Loudness of the sounds of jc3248_sound.hpp (touch clicks, the
-            tune at the end of a print).
 endmenu
