@@ -28,7 +28,7 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 5 つのタブがあります。JC3248W535 は 480×320 の画面に合わせて、文字とボタンを大きくした配置になります。
 
 - **Status**：状態、ファイル名、進み具合、残り時間。印刷中は速度の増減（M220）、一時停止・再開、中止。終わった後は Reprint で同じファイルをもう一度印刷
-- **Files**：ファイルを選んで印刷。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
+- **Files**：ファイルを選んで印刷。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（ESP32KlipperRemocom の JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
 - **Move**：XY の移動（移動量を選ぶ）、原点復帰、ペンの上げ下げ、モータ OFF
 - **Macros**：`[gcode_macro]` を実行（`_` で始まるものと PAUSE / RESUME / CANCEL_PRINT は出さない）
 - **System**：状態、メモリ、IP アドレス、E-stop（M112）、Restart（MCU と本体を再起動）。ESP32-S3 のボードは WiFi の設定も
@@ -200,11 +200,7 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - 家の WiFi につながった後は、設定ページは自動で開かない（キャプティブポータルは設定前だけ）
 - アクセスポイントのチャンネルは家の WiFi と同じになる
 
-**リモコン（M5StickS3）**：`tools/sticks3-remote/` は、本体のアクセスポイントにつないで印刷の開始・一時停止・再開・中止をするリモコンです（PlatformIO）。WiFi の名前は `pochitron2`、接続先は `http://192.168.4.1` に固定しているので、本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。パスワードは `include/secrets.h` に書きます（Git には入れない）。詳しくはその README。
-
-**リモコン（JC3248W535）**：`tools/jc3248-remote/` は、JC3248W535 でプロッタを動かすときと同じタッチ画面（5 つのタブ）を、別の JC3248W535 でリモコンとして使うファームです（ESP-IDF）。本体の Moonraker 互換 API に Mainsail と同じ WebSocket でつなぎ、状態の表示、ファイルを選んでの印刷、ジョグ、ペン、マクロ、非常停止ができます。既定では `pochitron2` につなぎ、相手はゲートウェイ（192.168.4.1）です。menuconfig で本体のアドレスを入れれば家の WiFi 経由でも使えます。WiFi は画面の System → WiFi でも選べます。microSD カードの G-code の印刷・コピー、本体のファイルのコピー・削除もできます（ESP32-2432S032C のリモコンと同じ）。詳しくはその README。
-
-**リモコン（ESP32-2432S032C）**：`tools/cyd32-remote/` は、同じ画面を 3.2 インチの CYD（静電容量タッチ、320×240）で使うリモコンです。通信の部分は JC3248W535 のリモコンと共通（`components/plotter_remote/`）です。タッチ音と印刷完了のファンファーレも鳴ります。microSD カードの G-code を本体に送って印刷・コピーでき、本体のファイルを microSD にコピーしたり、どちらのファイルも削除したりできます。詳しくはその README。
+**リモコン**：本体のアクセスポイント（名前 `pochitron2`、`http://192.168.4.1`）につないで本体を操作するリモコン（M5StickS3、JC3248W535、ESP32-2432S032C）は、別のリポジトリ [ESP32KlipperRemocom](https://github.com/pokibon3/ESP32KlipperRemocom) に移しました。JC3248W535 と ESP32-2432S032C のリモコンは、このリポジトリのタッチ画面（`components/ui`）とボードの部品（`components/jc3248_board`、`components/cyd_board`）をサブモジュールとして使います。本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。
 
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
@@ -266,11 +262,10 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/mcu_link/` | MCU との通信（本家の `serialqueue.c` + C++ 移植） |
 | `components/moonraker/` | Moonraker 互換 API |
 | `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
-| `components/plotter_remote/` | リモコンの通信（本体の Moonraker 互換 API に WebSocket でつなぐ）と WiFi |
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `gcodes/` | G-code（例、名刺、クリスマスカード、前のプロッタのファイル） |
-| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`）、M5StickS3 のリモコン（`sticks3-remote/`）、JC3248W535 と ESP32-2432S032C のリモコン（`jc3248-remote/`、`cyd32-remote/`） |
+| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`） |
 | `host/` | 同じコードの Mac 版（試験用） |
 
 ## ライセンス
