@@ -55,6 +55,17 @@ std::string ssid_, pass_, ip_, ap_name_, ap_pass_;
 bool ap_on_ = false, scanning_ = false, scan_done_ = false;
 // Access point mode: the board is the network (no other network joined)
 bool ap_mode_ = false;
+// Away: the saved network was not there at start-up (a scan for it found
+// nothing), so until the next start the board works as in access point
+// mode without saving it: no tries to join, no setup page instead of
+// Mainsail.  boot_scan_: that scan is running.
+bool away_ = false, boot_scan_ = false;
+// The board is only its own network (lock held)
+bool
+ap_only()
+{
+    return ap_mode_ || away_;
+}
 std::vector<kl::WifiNetwork> nets_;
 int fails_ = 0;
 // Channel the saved network was last joined on (0: not known), kept in NVS
@@ -222,7 +233,7 @@ close_ap(void *)
 {
     {
         std::lock_guard<std::mutex> g(lock);
-        if (!ap_on_ || ip_.empty() || ap_mode_ || keep_ap_)
+        if (!ap_on_ || ip_.empty() || ap_only() || keep_ap_)
             return;
         ap_on_ = false;
     }
@@ -235,7 +246,7 @@ retry(void *)
     bool go;
     {
         std::lock_guard<std::mutex> g(lock);
-        go = !scanning_ && ip_.empty() && !ssid_.empty() && !ap_mode_;
+        go = !scanning_ && ip_.empty() && !ssid_.empty() && !ap_only();
     }
     if (go) {
         apply_sta_config(); // the channel: the access point may be open now
@@ -254,7 +265,7 @@ on_event(void *, esp_event_base_t base, int32_t id, void *data)
         {
             std::lock_guard<std::mutex> g(lock);
             ip_.clear();
-            if (ap_mode_)
+            if (ap_only())
                 return;
             fails = ++fails_;
             ap = ap_on_;
@@ -306,6 +317,29 @@ on_event(void *, esp_event_base_t base, int32_t id, void *data)
         if (n)
             esp_wifi_scan_get_ap_records(&n, rec.data());
         rec.resize(n);
+        bool boot, found = false;
+        {
+            std::lock_guard<std::mutex> g(lock);
+            boot = boot_scan_;
+            for (const auto &r : rec)
+                found |= ssid_ == (const char *)r.ssid;
+            if (boot) {
+                boot_scan_ = false;
+                scanning_ = false;
+                away_ = !found;
+            }
+        }
+        if (boot) {
+            if (found) {
+                retry(nullptr);
+            } else {
+                ESP_LOGW(TAG, "network not found: access point only until "
+                              "the next start");
+                open_ap();
+                scan_start(); // ready for the setup page
+            }
+            return;
+        }
         std::vector<kl::WifiNetwork> nets;
         for (const auto &r : rec) {
             std::string s((const char *)r.ssid);
@@ -359,7 +393,7 @@ bool
 captive()
 {
     std::lock_guard<std::mutex> g(lock);
-    return ap_on_ && !ap_mode_ && ip_.empty(); // not once joined (keep_ap_)
+    return ap_on_ && !ap_only() && ip_.empty(); // not once joined (keep_ap_)
 }
 
 // DNS server for the captive portal: while the setup access point is
@@ -650,6 +684,33 @@ post_page(httpd_req_t *req)
 
 } // namespace
 
+// The scan at start-up: only for the saved network (probe requests with
+// its name, so a hidden network answers too), on every channel
+void
+boot_scan()
+{
+    static char name[33];
+    {
+        std::lock_guard<std::mutex> g(lock);
+        snprintf(name, sizeof(name), "%s", ssid_.c_str());
+    }
+    wifi_scan_config_t sc = {};
+    sc.ssid = (uint8_t *)name;
+    sc.show_hidden = true;
+    sc.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    sc.scan_time.active.min = 50;
+    sc.scan_time.active.max = 200;
+    if (esp_wifi_scan_start(&sc, false) != ESP_OK) {
+        // Join as before
+        ESP_LOGW(TAG, "start-up scan failed to start");
+        {
+            std::lock_guard<std::mutex> g(lock);
+            boot_scan_ = scanning_ = false;
+        }
+        retry(nullptr);
+    }
+}
+
 void
 start()
 {
@@ -685,6 +746,13 @@ start()
         pass_ = CONFIG_PLOTTER_WIFI_PASSWORD;
     }
     load_ap();
+    // Look for the saved network before joining it (boot_scan): no
+    // tries to join until that scan is done
+    bool look = !ap_mode_ && !ssid_.empty();
+    {
+        std::lock_guard<std::mutex> g(lock);
+        boot_scan_ = scanning_ = look;
+    }
     esp_wifi_set_mode(WIFI_MODE_STA);
     apply_sta_config();
     // Keep latency low for the WebSocket (no modem sleep)
@@ -700,9 +768,10 @@ start()
     if (keep_ap_) {
         ESP_LOGW(TAG, "access point kept open");
         open_ap();
-        return;
+    } else {
+        esp_timer_start_once(ap_timer, AP_AFTER_US);
     }
-    esp_timer_start_once(ap_timer, AP_AFTER_US);
+    boot_scan();
 }
 
 bool
@@ -712,7 +781,7 @@ wait(int wait_ms)
         return false;
     {
         std::lock_guard<std::mutex> g(lock);
-        if (ap_mode_ || ssid_.empty())
+        if (ap_only() || ssid_.empty())
             return false; // nothing to join
     }
     return xEventGroupWaitBits(events, 1, pdFALSE, pdTRUE,
@@ -723,7 +792,7 @@ bool
 joining()
 {
     std::lock_guard<std::mutex> g(lock);
-    return events && !ap_mode_ && !ssid_.empty() && ip_.empty();
+    return events && !ap_only() && !ssid_.empty() && ip_.empty();
 }
 
 void
@@ -739,6 +808,7 @@ forget()
         pass_.clear();
         fails_ = 0;
         ap_mode_ = false;
+        away_ = false;
         chan_ = 0;
     }
     save_chan(0);
@@ -780,7 +850,7 @@ qr(kl::WifiQr *q)
         ip = ip_;
         ssid = ssid_;
         ap_on = ap_on_;
-        apm = ap_mode_;
+        apm = ap_only();
     }
     // Phones on the access point: past step 1
     int clients = 0;
@@ -848,6 +918,9 @@ status()
     if (ap_mode_)
         return "AP " + ap_name_ + " / pass " + ap_pass_
                + "\nMainsail: http://192.168.4.1/";
+    if (away_)
+        return "AP " + ap_name_ + " / pass " + ap_pass_ + " (" + ssid_
+               + " not found)\nMainsail: http://192.168.4.1/";
     if (!ip_.empty())
         s = "Connected: " + ssid_ + " (" + ip_ + ")";
     else if (ssid_.empty())
@@ -864,7 +937,7 @@ std::vector<std::string>
 short_status()
 {
     std::lock_guard<std::mutex> g(lock);
-    if (ap_mode_ || (ip_.empty() && ap_on_))
+    if (ap_only() || (ip_.empty() && ap_on_))
         return {ap_name_, "pw " + ap_pass_};
     if (!ip_.empty())
         return {ip_, ssid_};
@@ -919,6 +992,7 @@ join(const std::string &ssid, const std::string &password)
         pass_ = password;
         fails_ = 0;
         ap_mode_ = false; // the access point closes once joined
+        away_ = false;
         chan_ = 0;        // another network: look on every channel
     }
     save_chan(0);
@@ -936,9 +1010,10 @@ set_ap_mode(bool on)
     save_mode(on);
     {
         std::lock_guard<std::mutex> g(lock);
-        if (ap_mode_ == on)
+        if (ap_only() == on && ap_mode_ == on)
             return;
         ap_mode_ = on;
+        away_ = false; // off: join the saved network now
         fails_ = 0;
     }
     ESP_LOGW(TAG, "%s", on ? "access point mode" : "joining the network");
@@ -956,7 +1031,7 @@ bool
 ap_mode()
 {
     std::lock_guard<std::mutex> g(lock);
-    return ap_mode_;
+    return ap_only();
 }
 
 std::string

@@ -18,9 +18,12 @@
 
 namespace wifi {
 
-// Starts WiFi (does not wait): joins the saved network; without one, or
-// when it is not joined 20 s after the start, the setup access point
-// opens.  While that is open the board answers every name (DNS) and sends
+// Starts WiFi (does not wait): looks for the saved network (a scan of a
+// few seconds) and joins it; without one, or when it is not joined 20 s
+// after the start, the setup access point opens.  When the scan does not
+// find it (the plotter taken somewhere else), the board is only its own
+// access point until the next start, as in access point mode but not
+// saved: no tries to join, Mainsail at http://192.168.4.1/ at once.  While that is open the board answers every name (DNS) and sends
 // web requests for other hosts to the setup page (captive portal: the
 // phone opens it by itself after joining).
 void start();
@@ -41,7 +44,9 @@ std::string ip();
 std::string host();
 // Access point mode: the board is its own network (ESP32Klipper-XXXX,
 // WPA2 with a password made once per board), Mainsail at
-// http://192.168.4.1/; saved.  join() leaves it.
+// http://192.168.4.1/; saved.  join() leaves it.  ap_mode() is also true
+// while the saved network was not found at start-up; set_ap_mode(false)
+// then joins it now.
 void set_ap_mode(bool on);
 bool ap_mode();
 std::string ap_name();
