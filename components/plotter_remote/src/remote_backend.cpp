@@ -382,8 +382,12 @@ RemoteBackend::on_text(const char *data, int len)
         if (err && kind != K_FILES) {
             std::string msg = str_of(err, "message");
             ESP_LOGW(TAG, "error: %s", msg.c_str());
-            if (kind == K_GCODE && !msg.empty())
+            if ((kind == K_GCODE || kind == K_DELETE) && !msg.empty())
                 set_error(msg);
+        } else if (kind == K_DELETE) {
+            const cJSON *item = cJSON_GetObjectItemCaseSensitive(result, "item");
+            notice("Deleted " + str_of(item, "path"));
+            files_changed();
         } else if (kind == K_LIST) {
             const cJSON *objs = cJSON_GetObjectItemCaseSensitive(result,
                                                                  "objects");
@@ -430,6 +434,15 @@ RemoteBackend::snapshot()
 
 std::vector<std::pair<std::string, size_t>>
 RemoteBackend::list_files()
+{
+    auto out = plotter_files();
+    if (!local_label_.empty())
+        list_local("", 0, &out);
+    return out;
+}
+
+std::vector<std::pair<std::string, size_t>>
+RemoteBackend::plotter_files()
 {
     cJSON *params = cJSON_CreateObject();
     cJSON_AddStringToObject(params, "root", "gcodes");

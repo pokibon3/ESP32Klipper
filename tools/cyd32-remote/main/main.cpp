@@ -2,7 +2,9 @@
 // touch): the plotter's touch screen (kl::PlotterUi at 320x240, as on a CYD
 // that runs the plotter itself) driving the plotter over WiFi through its
 // Moonraker API.  The speaker clicks on touches and plays a tune when a
-// print is done.
+// print is done.  G-code files on the board's microSD card show as the
+// folder "microSD" on the Files tab: printed or copied by an upload to the
+// plotter; plotter files are copied to the card.
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 #include <cmath>
@@ -12,6 +14,7 @@
 #include "nvs_flash.h"
 
 #include "cyd_board/cyd_display.hpp"
+#include "cyd_board/cyd_sd.hpp"
 #include "cyd_board/cyd_sound.hpp"
 #include "plotter_remote/remote_backend.hpp"
 #include "plotter_remote/remote_wifi.hpp"
@@ -82,6 +85,9 @@ app_main()
     }
     esp_event_loop_create_default();
     printf("Pochitron2 Remote (ESP32-2432S032C)\n");
+    // The card before the display: they are on separate SPI buses
+    if (cyd::mount_sd("/sd", 20, 2))
+        backend.set_local_files("/sd", "microSD");
     rwifi::start();
     backend.start();
     cyd::sound_init();

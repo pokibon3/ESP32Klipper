@@ -2,7 +2,7 @@
 //
 // Five tabs (the parts of KlipperScreen a pen plotter uses): Status (state,
 // file, progress, speed factor, pause/resume/cancel), Files (print a file
-// from storage), Move (jog, home, pen, motors off), Macros (run a
+// from storage; copy or delete it where the backend can), Move (jog, home, pen, motors off), Macros (run a
 // [gcode_macro]) and System (state, memory, emergency stop, restart).  The
 // UI only reads PrinterSnapshot copies and submits G-code scripts, so it
 // runs in its own task next to the klippy task.  All calls must come from
@@ -54,6 +54,38 @@ public:
         (void)note;
         run_gcode(script);
     }
+    // Print a file of list_files()
+    virtual void start_print(const std::string &path) {
+        run_gcode("SDCARD_PRINT_FILE FILENAME=" + path,
+                  "Print started from the touch screen");
+    }
+    // Files tab menu (a tap on a file).  Delete: the file can be deleted
+    // (the screen asks first).  Copy: copy_label() names where the copy
+    // goes ("To microSD"), "" = no copy.  The work may take a while: the
+    // backend says what it is doing in file_job() ("" = nothing), and
+    // files_seq() increases when the list may have changed.
+    virtual bool can_delete(const std::string &path) {
+        (void)path;
+        return false;
+    }
+    virtual void delete_file(const std::string &path) { (void)path; }
+    virtual std::string copy_label(const std::string &path) {
+        (void)path;
+        return "";
+    }
+    virtual void copy_file(const std::string &path) { (void)path; }
+    // The file the copy of path (print: or the print of path) would
+    // replace, in words ("a.gcode on the plotter"), "" = none: the screen
+    // asks first
+    virtual std::string replaces(const std::string &path, bool print) {
+        (void)path;
+        (void)print;
+        return "";
+    }
+    virtual std::string file_job() { return ""; }
+    virtual uint32_t files_seq() { return 0; }
+    // A message for the user (done, failed), once; "" = none
+    virtual std::string take_notice() { return ""; }
     // [gcode_macro] names
     virtual std::vector<std::string> list_macros() { return {}; }
     // M112 at once (not queued behind other commands)
@@ -146,11 +178,15 @@ public:
     void update();
     void show_tab(Tab t);
     void refresh_files();
-    // Files tab folder ("" = top; a double tap on a folder opens it)
+    // Files tab folder ("" = top; a tap on a folder opens it)
     void open_dir(const std::string &dir);
     void refresh_macros();
     // Dialogs (also used by the host screenshot tool)
     void confirm_print(const std::string &filename);
+    // Files tab: what to do with a file (print, copy, delete)
+    void file_menu(const std::string &path);
+    void confirm_delete(const std::string &path);
+    void confirm_replace(const std::string &path, bool print);
     void confirm_cancel();
     void confirm_estop();
     void confirm_restart();
@@ -180,9 +216,11 @@ private:
     };
     std::vector<FileEntry> files_;
     std::string cur_dir_; // "" or "a/b/"
-    int last_tap_ = -1;   // folder double tap
-    uint32_t last_tap_ms_ = 0;
     std::string pending_file_;
+    std::string file_job_;     // backend's file_job(), shown on the Files tab
+    uint32_t files_seq_ = 0;   // backend's files_seq() last seen
+    std::string menu_copy_;    // the file menu's copy button
+    void update_file_job();
     std::function<void()> dialog_action_;
     uint32_t ticks_ = 0;
     std::vector<WifiNetwork> wifi_nets_;
@@ -212,6 +250,7 @@ private:
     void check_reset_hold();
     static void on_reset_timer(_lv_timer_t *t);
     void show_error(const std::string &msg);
+    void show_notice(const std::string &msg); // the toast, not red
     void apply(const PrinterSnapshot &s);
     void jog(char axis, double dir);
     static void on_timer(_lv_timer_t *t);

@@ -12,3 +12,6 @@ CONFIG_CYD_BOARD_2432S032C=y
 CONFIG_CYD_LCD_ST7789=y
 # Speaker: sine waves from the DAC, 30 % of its full swing
 CONFIG_CYD_SPEAKER_VOLUME=30
+# microSD card: long file names
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255

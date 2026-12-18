@@ -596,7 +596,6 @@ PlotterUi::refresh_files()
               });
     files_ = dirs;
     files_.insert(files_.end(), files.begin(), files.end());
-    last_tap_ = -1;
 
     lv_obj_clean(w_->file_list);
     auto add = [this](const char *icon, const std::string &text, int index) {
@@ -632,7 +631,8 @@ PlotterUi::refresh_files()
     std::string title = buf;
     if (!cur_dir_.empty())
         title = "/" + cur_dir_.substr(0, cur_dir_.size() - 1) + "  " + title;
-    set_text(w_->file_count, title.c_str());
+    set_text(w_->file_count, file_job_.empty() ? title.c_str()
+                                                : file_job_.c_str());
 }
 
 void
@@ -646,17 +646,10 @@ PlotterUi::file_tapped(int i)
     if (i >= (int)files_.size())
         return;
     if (!files_[i].dir) {
-        confirm_print(files_[i].path);
+        file_menu(files_[i].path);
         return;
     }
-    // Folders open on a double tap
-    uint32_t now = lv_tick_get();
-    if (last_tap_ == i && now - last_tap_ms_ < 500) {
-        open_dir(files_[i].path);
-        return;
-    }
-    last_tap_ = i;
-    last_tap_ms_ = now;
+    open_dir(files_[i].path);
 }
 
 void
@@ -1393,13 +1386,129 @@ PlotterUi::confirm(const char *title, const char *text, const char *ok_label,
         LV_EVENT_VALUE_CHANGED, this);
 }
 
+// File menu buttons (LVGL keeps the map; one dialog at a time)
+const char *menu_btns[8];
+
+void
+PlotterUi::file_menu(const std::string &path)
+{
+    std::string copy = backend_.copy_label(path);
+    // Not the file being printed (deleting it under the print)
+    const auto &ps = snap_.print;
+    bool busy = ps.filename == path
+                && (ps.state == "printing" || ps.state == "paused");
+    bool del = backend_.can_delete(path) && !busy;
+    if (copy.empty() && !del) {
+        confirm_print(path);
+        return;
+    }
+    if (w_->dialog)
+        return;
+    pending_file_ = path;
+    menu_copy_ = copy;
+    int n = 0;
+    menu_btns[n++] = "Print";
+    if (!copy.empty())
+        menu_btns[n++] = menu_copy_.c_str();
+    menu_btns[n++] = "\n";
+    if (del)
+        menu_btns[n++] = "Delete";
+    menu_btns[n++] = "Close";
+    menu_btns[n++] = "";
+    size_t slash = path.rfind('/');
+    std::string name = slash == std::string::npos ? path
+                                                   : path.substr(slash + 1);
+    // The folder under the name (nothing at the top)
+    std::string where = slash == std::string::npos ? ""
+                                                   : path.substr(0, slash) + "/";
+    lv_obj_t *m = lv_msgbox_create(nullptr, name.c_str(), where.c_str(),
+                                   menu_btns, false);
+    w_->dialog = m;
+    style_dialog(m);
+    lv_obj_set_height(lv_msgbox_get_btns(m), 2 * L->dialog_btn_h + 12);
+    lv_obj_center(m);
+    lv_obj_add_event_cb(
+        m,
+        [](lv_event_t *e) {
+            auto *self = (PlotterUi *)lv_event_get_user_data(e);
+            lv_obj_t *mb = lv_event_get_current_target(e);
+            const char *t = lv_msgbox_get_active_btn_text(mb);
+            std::string b = t ? t : "";
+            lv_msgbox_close(mb);
+            self->w_->dialog = nullptr;
+            const std::string path = self->pending_file_;
+            if (b == "Print") {
+                self->confirm_replace(path, true);
+            } else if (b == "Delete") {
+                self->confirm_delete(path);
+            } else if (!b.empty() && b == self->menu_copy_) {
+                self->confirm_replace(path, false);
+            }
+        },
+        LV_EVENT_VALUE_CHANGED, this);
+}
+
+// Print or copy path; first ask when that replaces another file
+void
+PlotterUi::confirm_replace(const std::string &path, bool print)
+{
+    pending_file_ = path;
+    auto go = [this, print] {
+        if (print) {
+            backend_.start_print(pending_file_);
+            show_tab(TAB_STATUS);
+        } else {
+            backend_.copy_file(pending_file_);
+        }
+    };
+    std::string r = backend_.replaces(path, print);
+    if (r.empty()) {
+        go();
+        return;
+    }
+    confirm("Replace file?",
+            (r + "\nis replaced by this one.").c_str(), "Replace", go);
+}
+
+void
+PlotterUi::confirm_delete(const std::string &path)
+{
+    pending_file_ = path;
+    confirm("Delete file?", (path + "\n\nThis cannot be undone.").c_str(),
+            "Delete", [this] { backend_.delete_file(pending_file_); });
+}
+
+void
+PlotterUi::update_file_job()
+{
+    std::string job = backend_.file_job();
+    bool files_tab = w_->tabview
+                     && lv_tabview_get_tab_act(w_->tabview) == TAB_FILES;
+    uint32_t seq = backend_.files_seq();
+    if (seq != files_seq_) {
+        files_seq_ = seq;
+        if (files_tab)
+            refresh_files(); // sets the title (the job's, below)
+    }
+    if (job != file_job_) {
+        bool ended = job.empty();
+        file_job_ = job;
+        if (!ended)
+            set_text(w_->file_count, job.c_str());
+        else if (files_tab)
+            refresh_files();
+    }
+    std::string n = backend_.take_notice();
+    if (!n.empty())
+        show_notice(n);
+}
+
 void
 PlotterUi::confirm_print(const std::string &filename)
 {
     pending_file_ = filename;
     confirm("Start print?", filename.c_str(), "Print", [this] {
-        backend_.run_gcode("SDCARD_PRINT_FILE FILENAME=" + pending_file_,
-                           "Print started from the touch screen");
+        backend_.start_print(pending_file_);
         show_tab(TAB_STATUS);
     });
 }
@@ -1437,8 +1546,18 @@ PlotterUi::close_dialog()
 }
 
 void
+PlotterUi::show_notice(const std::string &msg)
+{
+    show_error(msg);
+    lv_obj_set_style_bg_color(w_->toast, lv_palette_darken(LV_PALETTE_GREEN, 3),
+                              0);
+}
+
+void
 PlotterUi::show_error(const std::string &msg)
 {
+    lv_obj_set_style_bg_color(w_->toast, lv_palette_darken(LV_PALETTE_RED, 2),
+                              0);
     set_text(w_->toast_label, msg.c_str());
     set_visible(w_->toast, true);
     lv_obj_move_foreground(w_->toast);
@@ -1469,6 +1588,7 @@ PlotterUi::update()
         update_wifi();
     if (backend_.wifi_supported())
         update_qr();
+    update_file_job();
     // System tab: once a second while shown (memory, uptime change)
     if (++ticks_ % 2 == 0 && w_->tabview
         && lv_tabview_get_tab_act(w_->tabview) == TAB_SYSTEM)

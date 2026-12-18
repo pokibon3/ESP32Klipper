@@ -53,6 +53,7 @@
 #endif
 #if CONFIG_PLOTTER_CYD
 #include "cyd_board/cyd_display.hpp"
+#include "cyd_board/cyd_sd.hpp"
 namespace board = cyd;
 #elif CONFIG_PLOTTER_BOARD_JC3248
 #include "jc3248_board/jc3248_display.hpp"
@@ -147,42 +148,14 @@ mount_sd()
     return jc3248::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
 }
 #elif CONFIG_PLOTTER_CYD
-// microSD card on SPI3 (CYD: SCK 18, MISO 19, MOSI 23, CS 5)
-
+// microSD card on SPI3 (cyd_board)
 static bool
 mount_sd()
 {
-    spi_bus_config_t bus = {};
-    bus.mosi_io_num = 23;
-    bus.miso_io_num = 19;
-    bus.sclk_io_num = 18;
-    bus.quadwp_io_num = -1;
-    bus.quadhd_io_num = -1;
-    bus.max_transfer_sz = 4096;
-    if (spi_bus_initialize(SPI3_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK)
-        return false;
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = SPI3_HOST;
-    host.max_freq_khz = CONFIG_PLOTTER_SD_MHZ * 1000;
-    sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
-    dev.gpio_cs = GPIO_NUM_5;
-    dev.host_id = SPI3_HOST;
-    esp_vfs_fat_mount_config_t mc = {};
-    mc.format_if_mount_failed = false;
-    mc.max_files = 4;
-    mc.allocation_unit_size = 16 * 1024;
-    sdmmc_card_t *card;
-    esp_err_t e = esp_vfs_fat_sdspi_mount(SD, &host, &dev, &mc, &card);
-    if (e != ESP_OK) {
-        printf("microSD: none (%s), using the internal storage\n",
-               esp_err_to_name(e));
-        spi_bus_free(SPI3_HOST);
-        return false;
-    }
-    printf("microSD: %s, %llu MB\n", card->cid.name,
-           (unsigned long long)card->csd.capacity * card->csd.sector_size
-               / (1024 * 1024));
-    return true;
+    if (cyd::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ))
+        return true;
+    printf("microSD: using the internal storage\n");
+    return false;
 }
 
 #endif

@@ -131,6 +131,16 @@ public:
                 "RESUME", "TEST_PATTERN"};
     }
     bool can_restart() override { return true; }
+    // File menu (as on the remote with a microSD card)
+    bool can_delete(const std::string &) override { return true; }
+    std::string copy_label(const std::string &) override {
+        return "To microSD";
+    }
+    std::string job;
+    std::string file_job() override { return job; }
+    std::string replaces(const std::string &, bool) override {
+        return "card_opt.gcode on microSD";
+    }
     std::vector<std::string> system_info() override {
         return {"Board: CYD (ESP32), screen + microSD",
                 "G-code files: /sd/gcodes", "RAM free 61 KB (lowest 38 KB)",
@@ -398,6 +408,24 @@ main(int argc, char **argv)
     render();
     write_png(out + "/5b_files_folder.png");
     ui.open_dir("");
+    ui.file_menu("flowers/tulip.gcode");
+    render();
+    write_png(out + "/5c_file_menu.png");
+    ui.close_dialog();
+    ui.confirm_delete("card_opt.gcode");
+    render();
+    write_png(out + "/5d_confirm_delete.png");
+    ui.close_dialog();
+    ui.confirm_replace("card_opt.gcode", false);
+    render();
+    write_png(out + "/5f_confirm_replace.png");
+    ui.close_dialog();
+    be.job = "Copying card_opt.gcode 45%";
+    ui.update();
+    render();
+    write_png(out + "/5e_files_job.png");
+    be.job.clear();
+    ui.update();
 
     // Move tab
     ui.show_tab(kl::PlotterUi::TAB_MOVE);
