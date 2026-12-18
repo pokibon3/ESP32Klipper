@@ -264,8 +264,8 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
 | `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
-| `gcodes/` | G-code（例、名刺、クリスマスカード、前のプロッタのファイル） |
-| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成、名刺の G-code 作成（`card/`） |
+| `gcodes/` | G-code の例（`square`、`circle_test`、`spiral_20mm`、`akbrobot_card`。ストレージに入れる例はこの中から）。pochitron2 用の G-code（名刺、クリスマスカード、3DBenchy など）と、それを作るスクリプトは [pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/`、`tools/card/` |
+| `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成 |
 | `host/` | 同じコードの Mac 版（試験用） |
 
 ## ライセンス
