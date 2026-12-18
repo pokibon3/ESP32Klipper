@@ -28,7 +28,7 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 5 つのタブがあります。JC3248W535 は 480×320 の画面に合わせて、文字とボタンを大きくした配置になります。
 
 - **Status**：状態、ファイル名、進み具合、残り時間。印刷中は速度の増減（M220）、一時停止・再開、中止。終わった後は Reprint で同じファイルをもう一度印刷
-- **Files**：ファイルを選んで印刷。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（ESP32KlipperRemocom の JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
+- **Files**：ファイルを選んで印刷。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（ESP32KlipperRemocon の JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
 - **Move**：XY の移動（移動量を選ぶ）、原点復帰、ペンの上げ下げ、モータ OFF
 - **Macros**：`[gcode_macro]` を実行（`_` で始まるものと PAUSE / RESUME / CANCEL_PRINT は出さない）
 - **System**：状態、メモリ、IP アドレス、E-stop（M112）、Restart（MCU と本体を再起動）。ESP32-S3 のボードは WiFi の設定も
@@ -200,7 +200,7 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - 家の WiFi につながった後は、設定ページは自動で開かない（キャプティブポータルは設定前だけ）
 - アクセスポイントのチャンネルは家の WiFi と同じになる
 
-**リモコン**：本体のアクセスポイント（名前 `pochitron2`、`http://192.168.4.1`）につないで本体を操作するリモコン（M5StickS3、JC3248W535、ESP32-2432S032C）は、別のリポジトリ [ESP32KlipperRemocom](https://github.com/pokibon3/ESP32KlipperRemocom) に移しました。JC3248W535 と ESP32-2432S032C のリモコンは、このリポジトリのタッチ画面（`components/ui`）とボードの部品（`components/jc3248_board`、`components/cyd_board`）をサブモジュールとして使います。本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。
+**リモコン**：本体のアクセスポイント（名前 `pochitron2`、`http://192.168.4.1`）につないで本体を操作するリモコン（M5StickS3、JC3248W535、ESP32-2432S032C）は、別のリポジトリ [ESP32KlipperRemocon](https://github.com/pokibon3/ESP32KlipperRemocon) に移しました。JC3248W535 と ESP32-2432S032C のリモコンは、このリポジトリのタッチ画面（`components/ui`）とボードの部品（`components/jc3248_board`、`components/cyd_board`）をサブモジュールとして使います。本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。
 
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 

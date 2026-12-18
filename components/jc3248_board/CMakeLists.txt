@@ -1,6 +1,6 @@
 # Guition JC3248W535 board support: AXS15231B QSPI display and touch, the
 # microSD card and the LVGL task.  ESP32-S3 only.  (The speaker is in
-# ESP32KlipperRemocom, components/jc3248_sound.)
+# ESP32KlipperRemocon, components/jc3248_sound.)
 if(IDF_TARGET STREQUAL "esp32s3")
     set(JC3248_SRCS src/jc3248_display.cpp)
 else()
