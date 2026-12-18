@@ -53,7 +53,7 @@ variable_g8_file: "card_opt_mama.gcode"
 gcode:
 ```
 
-`""` にすると、そのボタンでは印刷しません。動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=g7_file VALUE='"name.gcode"'` で変えることもできます。画面のボタンの長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
+`card_opt.gcode` と `card_opt_mama.gcode` は [pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/` にあります（本体には入れておく）。`""` にすると、そのボタンでは印刷しません。動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=g7_file VALUE='"name.gcode"'` で変えることもできます。画面のボタンの長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
 
 ### Mainsail（ESP32-S3 のボード）
 
@@ -126,8 +126,9 @@ idf.py -B ../../build/plotter_jc3248 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;s
 idf.py -B ../../build/plotter_jc3248 menuconfig   # WiFi
 PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_jc3248 -p /dev/cu.usbmodemXXXX flash
 
-# AtomS3R（Flash 8MB 用）。ボタンで印刷するファイルは --gcode で入れるか、後で Mainsail からアップロードする
-python3 tools/make_plotter_fs.py --config <printer.cfg> --gcode <card_opt.gcode>
+# AtomS3R（Flash 8MB 用）。ボタンで印刷するファイル（既定は card_opt.gcode と card_opt_mama.gcode。
+# pochitron2 のリポジトリの gcodes/ にある）は --gcode で入れるか、後で Mainsail からアップロードする
+python3 tools/make_plotter_fs.py --config <printer.cfg> --gcode <pochitron2>/gcodes/card_opt.gcode --gcode <pochitron2>/gcodes/card_opt_mama.gcode
 cd apps/plotter
 idf.py -B ../../build/plotter_atoms3r -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r" set-target esp32s3
 idf.py -B ../../build/plotter_atoms3r menuconfig  # WiFi、ボタンのファイル
