@@ -192,7 +192,7 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 - 画面からは System → WiFi → 一覧の一番下の **Forget saved WiFi**
 - 消した後は menuconfig の WiFi も使わない（次に設定するまで設定用アクセスポイント）
 
-**アクセスポイントを開いたままにする**：家の WiFi につながった後もアクセスポイントを閉じず、ルーター経由（`http://<IP>/`）とアクセスポイント経由（`http://192.168.4.1/`）の両方で Mainsail を使えます。スマホやリモコン（下記の 2 種類）を本体に直接つなぐときに使います。
+**アクセスポイントを開いたままにする**：家の WiFi につながった後もアクセスポイントを閉じず、ルーター経由（`http://<IP>/`）とアクセスポイント経由（`http://192.168.4.1/`）の両方で Mainsail を使えます。スマホやリモコン（下記）を本体に直接つなぐときに使います。
 
 - 切り替え：`/wifi` ページの **Keep this access point open**（戻すときは **Close this access point after joining**）。再起動しても保たれる
 - 既定値は menuconfig の `Keep the access point open after joining`（`PLOTTER_AP_KEEP_OPEN`）。ページで選んだほうが優先
