@@ -7,7 +7,7 @@ Guition JC3248W535 を pochitron2 のリモコンにするファームです。�
 | タブ | 内容 |
 | --- | --- |
 | Status | 状態、ファイル名、進み具合、残り時間、速度、一時停止・再開・取り消し |
-| Files | 本体の `gcodes` にあるファイルを選んで印刷 |
+| Files | 本体の `gcodes` にあるファイルと microSD カードのファイル（`microSD` フォルダ）。タップでメニュー：印刷、コピー（本体 ↔ microSD）、削除 |
 | Move | ジョグ、原点復帰、ペンの上げ下げ、モーターを止める |
 | Macros | 本体の `[gcode_macro]` を実行 |
 | System | 本体とのつながり、WiFi、非常停止、本体の再起動（Restart） |
@@ -15,6 +15,7 @@ Guition JC3248W535 を pochitron2 のリモコンにするファームです。�
 - 本体とつながっていないときは、ヘッダーが「Starting」になり、Status タブに理由（WiFi に接続中、本体に接続中）が出ます。
 - 本体の G-code のエラー（`!!`）は、赤い帯で出ます。
 - ジョグなどは、命令を送るだけで、終わるのを待ちません。
+- microSD カード（FAT32、SPI3：CS 10、MOSI 11、SCK 12、MISO 13）の扱いは ESP32-2432S032C のリモコンと同じです（`tools/cyd32-remote/README.md` の「microSD カード」）。削除と上書きは確認してからです。
 
 ## 書き込み
 

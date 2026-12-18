@@ -394,6 +394,11 @@ ui_task(void *)
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_POINTER;
     indev_drv.read_cb = touch_cb;
+    if (task_cfg.on_click)
+        indev_drv.feedback_cb = [](lv_indev_drv_t *, uint8_t code) {
+            if (code == LV_EVENT_CLICKED)
+                task_cfg.on_click();
+        };
     lv_indev_drv_register(&indev_drv);
 
     size_t heap1 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);

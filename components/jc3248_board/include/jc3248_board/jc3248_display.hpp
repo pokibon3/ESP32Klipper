@@ -27,6 +27,8 @@ struct UiTaskConfig {
     int stack = 6144;
     int lines = 16;    // panel rows per transfer (2 DMA buffers of 320 * 2
                        // bytes per row)
+    // Called (in the LVGL task) when a touch clicks something: a click sound
+    std::function<void()> on_click;
 };
 
 // Mount the microSD card at path (FAT); false without a card.
