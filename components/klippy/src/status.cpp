@@ -164,7 +164,7 @@ Printer::object_names()
     for (auto &op : output_pins_)
         n.push_back((op->pwm_tool ? "pwm_tool " : "output_pin ") + op->name);
     for (auto &t : tmcs_)
-        n.push_back("tmc2209 " + t->stepper_name());
+        n.push_back(t->kind() + " " + t->stepper_name());
     for (auto &m : macros_)
         n.push_back("gcode_macro " + m->name);
     return n;
@@ -303,10 +303,11 @@ Printer::status_more(const std::string &name, JValue *out)
     } else if (name == "display_status" && display_) {
         *out = display_status_status(monotonic());
         return true;
-    } else if (name.compare(0, 8, "tmc2209 ") == 0) {
+    } else if (name.compare(0, 8, "tmc2209 ") == 0
+               || name.compare(0, 8, "tmc2208 ") == 0) {
         Tmc2209 *t = nullptr;
         for (auto &x : tmcs_)
-            if ("tmc2209 " + x->stepper_name() == name)
+            if (x->kind() + " " + x->stepper_name() == name)
                 t = x.get();
         if (!t)
             return false;

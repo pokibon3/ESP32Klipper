@@ -33,6 +33,9 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/servo.cfg tools/kli
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/gear_ratio.cfg gcodes/square.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/force_move.cfg tools/klipper_ref/cases/force_move.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/force_move_nocfg.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/tmc2208.cfg gcodes/square.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/tmc2208.cfg tools/klipper_ref/cases/tmc2208.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/tmc2208.cfg tools/klipper_ref/cases/tmc2208_error.gcode
 ```
 
 **注意**：本家はバッチモードでも一部のタイマー（先読みの準備など）を実時間で動かすので、パソコンが忙しいと、まれに本家の側の出力が変わり、比較が一致しないことがあります（2026-12-19 に四角形で 20 回に 1 回ほど。ESP32Klipper の側は 20 回とも同じだった）。一致しないときは、もう一度走らせて確かめます。
@@ -45,3 +48,7 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/
 | `shim/` | 本家の C コードを macOS でビルドするための代わりのヘッダ |
 
 詳しくは `docs/development.md` の「本家 Klipper との突き合わせ」。
+
+## TMC のレジスタの値（tmc_regs.py）
+
+バッチ実行ではドライバーへの書き込みが送られないので、レジスタの値は別に比べる。`python3 tools/klipper_ref/tmc_regs.py --check <printer.cfg>` は、本家の `tmc2208.py`・`tmc2209.py` を MCU との通信だけ差し替えて動かし、`build/host/tmc_regs`（こちらの値）と並べる。`--check` なしなら本家の値だけを出す。

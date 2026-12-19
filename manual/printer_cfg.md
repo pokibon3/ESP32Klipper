@@ -63,6 +63,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | `[printer]` | 対応 | `kinematics` は `corexy` と `cartesian` だけ |
 | `[stepper_x]` `[stepper_y]` `[stepper_z]` | 対応 | 3つとも必須 |
 | `[tmc2209 stepper_*]` | 対応 | UART（ソフトウェア）接続。センサレス原点復帰も可 |
+| `[tmc2208 stepper_*]` | 対応 | UART（ソフトウェア）接続。センサレス原点復帰は無い（本家と同じ） |
 | `[output_pin 名前]` | 対応 | ソフトウェア PWM として動かします |
 | `[pwm_tool 名前]` | 対応 | ペンのソレノイドに使います |
 | `[gcode_macro 名前]` | 対応 | Jinja2 は一部だけ（6 章） |
@@ -133,7 +134,8 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 - レジスタの値の計算は本家と同じです（実機のレジスタで一致を確認済み）
 - 複数のドライバーで同じ `uart_pin` を共有し、`uart_address` で分けられます
 - `select_pins`（アナログスイッチでの切り替え）は使えません
-- TMC2209 以外のドライバー（`[tmc2208]` `[tmc2130]` `[tmc5160]` など）は使えません
+- TMC2208 は `[tmc2208 stepper_*]` に書きます。オプションは TMC2209 から `uart_address`（1台ごとに別の UART）、`diag_pin`、`coolstep_threshold`、`driver_SGTHRS`、`driver_SE*` を除いたものです（本家と同じ）。仮想エンドストップはありません
+- TMC2209・TMC2208 以外のドライバー（`[tmc2130]` `[tmc5160]` など）は使えません
 - センサレス原点復帰：`diag_pin` を書き、`endstop_pin: tmc2209_stepper_x:virtual_endstop` にします。感度は `driver_SGTHRS` で、機体ごとに調整が必要です
 
 ### 4.6 `[output_pin 名前]` と `[pwm_tool 名前]`
@@ -255,7 +257,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | 表示・LED | `[display]` `[menu]` `[neopixel]` `[led]` |
 | 測定 | `[adxl345]` `[lis2dw]` `[resonance_tester]` |
 | 構成 | `[mcu 名前]` `[board_pins]` `[duplicate_pin_override]` `[static_digital_output]` `[include]`（これはエラー） |
-| ドライバー | `[tmc2208]` `[tmc2130]` `[tmc2240]` `[tmc5160]` |
+| ドライバー | `[tmc2130]` `[tmc2240]` `[tmc5160]` |
 | その他 | `[exclude_object]` `[filament_switch_sensor]` など、上に無いもの全部 |
 
 ## 9. 制限事項

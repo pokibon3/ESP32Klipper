@@ -412,6 +412,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 | Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | 実装済み（`[display_status]` と `[respond]` は 2026-12-19） |
 | 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | `[gcode_arcs]` は実装済み（2026-12-19）。`[neopixel]` は未実装（警告して読み飛ばす） |
 | あると便利 | `[fan]`、`[delayed_gcode]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[save_variables]` | `[fan]`・`[delayed_gcode]`・`[force_move]` は実装済み（2026-12-19）。ほかは未実装（警告して読み飛ばす） |
+| ドライバー | `[tmc2208 stepper_*]` | 実装済み（2026-12-19。センサレス原点復帰は無い） |
 | 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす |
 
 **パーサ仕様**

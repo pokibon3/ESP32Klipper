@@ -1,0 +1,12 @@
+; TMC2208 commands: compare.py cases/tmc2208.cfg cases/tmc2208.gcode
+G28
+G1 X50 Y50 F6000
+SET_TMC_CURRENT STEPPER=stepper_x CURRENT=0.4
+SET_TMC_CURRENT STEPPER=stepper_y
+SET_TMC_FIELD STEPPER=stepper_x FIELD=toff VALUE=4
+SET_TMC_FIELD STEPPER=stepper_y FIELD=tpwmthrs VELOCITY=50
+INIT_TMC STEPPER=stepper_x
+G1 X60 Y40
+M84
+G28
+G1 X10 Y10

@@ -85,3 +85,7 @@ target_link_libraries(moonraker_host PRIVATE moonraker link_tests)
 add_executable(batch_host batch_host.cpp)
 target_compile_options(batch_host PRIVATE -O2 -ffp-contract=off)
 target_link_libraries(batch_host PRIVATE klippy)
+
+# TMC register values from printer.cfg (tools/klipper_ref/tmc_regs.py)
+add_executable(tmc_regs tmc_regs.cpp)
+target_link_libraries(tmc_regs PRIVATE link_tests)

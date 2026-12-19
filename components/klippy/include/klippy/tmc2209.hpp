@@ -1,5 +1,8 @@
-// Port of klippy/extras/tmc2209.py (+ tmc2208.py, tmc.py, tmc_uart.py and
-// tmc2130.TMCCurrentHelper): TMC2209 drivers on a bit-banged MCU UART.
+// Port of klippy/extras/tmc2209.py and tmc2208.py (+ tmc.py, tmc_uart.py
+// and tmc2130.TMCCurrentHelper): TMC2209 and TMC2208 drivers on a
+// bit-banged MCU UART.  The TMC2208 is the TMC2209 without StallGuard and
+// CoolStep (no TCOOLTHRS, SGTHRS, SG_RESULT, COOLCONF, no diag_pin) and
+// with one address on its UART.
 //
 // Register values are computed from printer.cfg exactly like Klipper
 // (same field defaults, current and threshold formulas, register write
@@ -55,13 +58,17 @@ private:
 
 class Tmc2209 {
 public:
-    // Reads [tmc2209 <stepper>]; stepper_sec is the stepper's section
+    // Reads [tmc2209 <stepper>] or [tmc2208 <stepper>] (the section name
+    // says which); stepper_sec is the stepper's section
     static Tmc2209 *create(ConfigSection sec, ConfigSection stepper_sec,
                            Mcu &mcu, std::vector<TmcUartBus *> &buses,
                            std::vector<std::unique_ptr<TmcUartBus>> &owned,
                            std::string *err);
 
     const std::string &stepper_name() const { return stepper_name_; }
+    // "tmc2209" or "tmc2208" (the section and status object prefix)
+    const std::string &kind() const { return kind_; }
+    bool is_2208() const { return kind_ == "tmc2208"; }
     const std::string &diag_pin() const { return diag_pin_; }
 
     // klippy:connect (after the stepper config is known)
@@ -104,7 +111,8 @@ private:
     void virtual_set_field(const std::string &f, uint32_t v);
     bool send_dirty(std::string *err);
     std::vector<std::pair<std::string, uint32_t>> prev_state_, dirty_regs_;
-    std::string stepper_name_, name_, diag_pin_;
+    bool has_register(const std::string &reg) const;
+    std::string stepper_name_, name_, diag_pin_, kind_;
     TmcUartBus *bus_ = nullptr;
     int addr_ = 0;
     std::vector<std::pair<std::string, uint32_t>> regs_; // write order

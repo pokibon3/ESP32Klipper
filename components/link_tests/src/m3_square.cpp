@@ -93,7 +93,7 @@ run_m3_square_test(const std::string &port, int baud, const std::string &cfg,
         for (auto &t : p.tmcs()) {
             int addr = t->stepper_name() == "stepper_x" ? 0
                 : t->stepper_name() == "stepper_y" ? 2 : 1;
-            std::string line = "tmc2209 " + t->stepper_name() + ":";
+            std::string line = t->kind() + " " + t->stepper_name() + ":";
             for (const auto &kv : regnum) {
                 MsgParams r;
                 if (!p.mcu().serial().send_with_response(

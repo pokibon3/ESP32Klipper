@@ -363,9 +363,11 @@ ConfigSection::getint(const std::string &option, int64_t def, int64_t minval,
                        + name_ + "'");
         return def;
     }
+    // configfile.py _get_wrapper() (minval, then maxval)
     if (i < minval || i > maxval) {
         cf_->set_error("Option '" + option + "' in section '" + name_
-                       + "' is out of range");
+                       + "' must have " + (i < minval ? "minimum" : "maximum")
+                       + " of " + std::to_string(i < minval ? minval : maxval));
         return def;
     }
     return i;

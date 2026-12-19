@@ -44,7 +44,8 @@ Printer::setup_endstops(std::string *err)
             // tmc.py TMCVirtualPinHelper: "<driver>_<stepper>:virtual_endstop"
             Tmc2209 *tmc = nullptr;
             for (auto &t : tmcs_)
-                if (pp.chip == "tmc2209_" + t->stepper_name())
+                if (!t->is_2208() // no virtual pins on the TMC2208
+                    && pp.chip == "tmc2209_" + t->stepper_name())
                     tmc = t.get();
             if (!tmc) {
                 *err = "Unknown pin chip name '" + pp.chip + "'";

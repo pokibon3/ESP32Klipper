@@ -32,6 +32,14 @@ static const std::map<std::string, int> REGISTERS = {
     {"PWM_SCALE", 0x71}, {"PWM_AUTO", 0x72},
 };
 
+// tmc2209.py adds these to tmc2208.py's registers
+static bool
+is_2209_register(const std::string &reg)
+{
+    return reg == "TCOOLTHRS" || reg == "COOLCONF" || reg == "SGTHRS"
+           || reg == "SG_RESULT";
+}
+
 static const char *READ_REGISTERS[] = {
     "GCONF", "GSTAT", "IFCNT", "OTP_READ", "IOIN", "FACTORY_CONF", "TSTEP",
     "MSCNT", "MSCURACT", "CHOPCONF", "DRV_STATUS", "PWMCONF", "PWM_SCALE",
@@ -374,6 +382,7 @@ Tmc2209::create(ConfigSection sec, ConfigSection ssec, Mcu &mcu,
     std::unique_ptr<Tmc2209> t(new Tmc2209());
     const std::string &sname = sec.get_name();
     t->stepper_name_ = sname.substr(sname.find(' ') + 1);
+    t->kind_ = sname.substr(0, sname.find(' '));
     t->name_ = sname.substr(sname.rfind(' ') + 1);
 
     // tmc_uart.py lookup_tmc_uart_bitbang()
@@ -388,7 +397,8 @@ Tmc2209::create(ConfigSection sec, ConfigSection ssec, Mcu &mcu,
         *err = "TMC select_pins is not supported (" + sname + ")";
         return nullptr;
     }
-    t->addr_ = (int)sec.getint("uart_address", 0, 0, 3);
+    // MCU_TMC_uart(..., max_addr): 3 on the TMC2209, 0 on the TMC2208
+    t->addr_ = (int)sec.getint("uart_address", 0, 0, t->is_2208() ? 0 : 3);
     for (TmcUartBus *b : buses)
         if (b->rx_pin() == rx) {
             if (b->tx_pin() != tx) {
@@ -403,11 +413,14 @@ Tmc2209::create(ConfigSection sec, ConfigSection ssec, Mcu &mcu,
         buses.push_back(t->bus_);
     }
 
-    // tmc2209.py TMC2209.__init__ (same order of set_field calls)
+    // tmc2209.py TMC2209.__init__ / tmc2208.py TMC2208.__init__ (same
+    // order of set_field calls)
     t->set_field("pdn_disable", 1);
-    t->set_field("senddelay", 2);
-    // TMCVirtualPinHelper
-    t->diag_pin_ = sec.get("diag_pin", "");
+    if (!t->is_2208()) {
+        t->set_field("senddelay", 2); // Avoid tx errors on shared uart
+        // TMCVirtualPinHelper
+        t->diag_pin_ = sec.get("diag_pin", "");
+    }
     // TMCCurrentHelper
     double run_current = sec.getfloat("run_current", 0., NAN, MAX_CURRENT, 0.);
     if (!sec.has("run_current"))
@@ -444,22 +457,26 @@ Tmc2209::create(ConfigSection sec, ConfigSection ssec, Mcu &mcu,
     }
     t->set_field("tpwmthrs", tpwmthrs);
     t->set_field("en_spreadcycle", !en_pwm_mode);
-    uint32_t tcoolthrs = 0;
-    if (sec.has("coolstep_threshold"))
-        tcoolthrs = tstep_threshold(t->step_dist_, mres,
-                                    sec.getfloat("coolstep_threshold", 0., 0.));
-    t->set_field("tcoolthrs", tcoolthrs);
+    if (!t->is_2208()) {
+        uint32_t tcoolthrs = 0;
+        if (sec.has("coolstep_threshold"))
+            tcoolthrs = tstep_threshold(
+                t->step_dist_, mres, sec.getfloat("coolstep_threshold", 0., 0.));
+        t->set_field("tcoolthrs", tcoolthrs);
+    }
     // Config fields with their defaults
     t->set_config_field(sec, "multistep_filt", 1);
     t->set_config_field(sec, "toff", 3);
     t->set_config_field(sec, "hstrt", 5);
     t->set_config_field(sec, "hend", 0);
     t->set_config_field(sec, "tbl", 2);
-    t->set_config_field(sec, "semin", 0);
-    t->set_config_field(sec, "seup", 0);
-    t->set_config_field(sec, "semax", 0);
-    t->set_config_field(sec, "sedn", 0);
-    t->set_config_field(sec, "seimin", 0);
+    if (!t->is_2208()) {
+        t->set_config_field(sec, "semin", 0);
+        t->set_config_field(sec, "seup", 0);
+        t->set_config_field(sec, "semax", 0);
+        t->set_config_field(sec, "sedn", 0);
+        t->set_config_field(sec, "seimin", 0);
+    }
     t->set_config_field(sec, "iholddelay", 8);
     t->set_config_field(sec, "pwm_ofs", 36);
     t->set_config_field(sec, "pwm_grad", 14);
@@ -470,8 +487,15 @@ Tmc2209::create(ConfigSection sec, ConfigSection ssec, Mcu &mcu,
     t->set_config_field(sec, "pwm_reg", 8);
     t->set_config_field(sec, "pwm_lim", 12);
     t->set_config_field(sec, "tpowerdown", 20);
-    t->set_config_field(sec, "sgthrs", 0);
+    if (!t->is_2208())
+        t->set_config_field(sec, "sgthrs", 0);
     return t.release();
+}
+
+bool
+Tmc2209::has_register(const std::string &reg) const
+{
+    return REGISTERS.count(reg) && !(is_2208() && is_2209_register(reg));
 }
 
 bool
@@ -727,8 +751,8 @@ Tmc2209::register_commands(GCodeDispatch &gcode,
                 return false;
             for (auto &c : f)
                 c = (char)tolower((unsigned char)c);
-            const char *reg;
-            if (!field_mask(f, &reg)) {
+            const char *reg = nullptr;
+            if (!field_mask(f, &reg) || !has_register(reg)) {
                 *err = "Unknown field name '" + f + "'";
                 return false;
             }
@@ -770,6 +794,8 @@ Tmc2209::register_commands(GCodeDispatch &gcode,
             }
             out += "\n========== Queried registers ==========";
             for (const char *rr : READ_REGISTERS) {
+                if (!has_register(rr))
+                    continue;
                 uint32_t v;
                 if (!get_register(rr, &v, err))
                     return false;

@@ -354,3 +354,15 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 - モーターの有効・無効は1台ずつ切り替えられるようになった（`set_motors_enable()`）。TMC は、モーターを有効にするときに本家と同じく設定をやり直す。
 
 本家との比較：`tools/klipper_ref/cases/force_move.cfg` で `force_move.gcode`（1台ずつの有効・無効、等速と加速のある `FORCE_MOVE`、`STEPPER_BUZZ`、`SET_KINEMATIC_POSITION` の `CLEAR`）、`messages.cfg` で `force_move_nocfg.gcode`（`[force_move]` が無いときの `Unknown command`）。どちらも一致する。
+
+## TMC2208（`[tmc2208]`、2026-12-19）
+
+`Tmc2209` クラスが本家の `tmc2208.py` も兼ねる（`kind()` が `"tmc2208"` か `"tmc2209"`）。TMC2208 は TMC2209 から StallGuard と CoolStep を除いたもので、本家と同じく次のところだけが違う。
+
+- `TCOOLTHRS`・`SGTHRS`・`SG_RESULT`・`COOLCONF` のレジスタが無い（`SET_TMC_FIELD` では `Unknown field name`、`DUMP_TMC` に出ない）。`coolstep_threshold`・`driver_SGTHRS`・`driver_SE*` は読まない（使わないオプションの警告になる）
+- `senddelay` を設定しない。`uart_address` は 0 だけ（1台ごとに別の UART）
+- `diag_pin` と仮想エンドストップが無い（`tmc2208_stepper_x:virtual_endstop` は `Unknown pin chip name`）
+
+レジスタの値の確認：比較ツールのバッチ実行ではドライバーへの書き込みが送られないので、`tools/klipper_ref/tmc_regs.py --check <printer.cfg>` で、本家の `tmc2208.py`・`tmc2209.py`（MCU との通信だけ差し替え）が計算した値と、`build/host/tmc_regs` の値を並べる。`config/` の全設定と `tools/klipper_ref/cases/tmc2208.cfg` で一致する。仮想 MCU の TMC はアドレスでしか区別しないので、UART を分けた構成の確認には使えない。
+
+ついでに、`getint()` の範囲エラーを本家の文面（`must have minimum of` / `must have maximum of`）に合わせた。

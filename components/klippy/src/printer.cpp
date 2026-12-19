@@ -277,7 +277,8 @@ Printer::load_config(const std::string &text, std::string *err,
                                  name[0] == 'p', err))
                 return false;
             handled.insert(name);
-        } else if (name.compare(0, 8, "tmc2209 ") == 0) {
+        } else if (name.compare(0, 8, "tmc2209 ") == 0
+                   || name.compare(0, 8, "tmc2208 ") == 0) {
             std::string sname = name.substr(8);
             PrinterStepper *st = lookup_stepper(sname);
             if (!st || !config_.has_section(sname)) {
