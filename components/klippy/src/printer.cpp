@@ -982,6 +982,26 @@ Printer::tmc_init(std::string *err)
     return true;
 }
 
+bool
+Printer::tmc_prepare(std::string *err)
+{
+    // tmc.py sets a driver up in a reactor callback, while the moves go on.
+    // Here the UART exchange (~0.5 s for three drivers) blocks the host
+    // loop, so it must not fall between a command's print time and its
+    // transmission: a SET_PIN queued just before (M106 in homing_override)
+    // went out late -> "Timer too close".  So, the first time, send all
+    // that is queued, set the drivers up, then start again from idle.
+    // (Batch mode: no TMC access, and the output stays as Klipper's.)
+    if (mcu_.is_fileoutput() || tmc_initialized_ || tmcs_.empty())
+        return true;
+    wait_moves();
+    if (!is_ready()) {
+        *err = state_message();
+        return false;
+    }
+    return tmc_init(err);
+}
+
 void
 Printer::batch_pass()
 {
@@ -1480,6 +1500,8 @@ Printer::cmd_G1(GCodeCommand &g, std::string *err)
         *err = state_message();
         return false;
     }
+    if (!tmc_prepare(err))
+        return false;
     const char *axes = "XYZ";
     for (int pos = 0; pos < 3; pos++) {
         std::string a(1, axes[pos]);

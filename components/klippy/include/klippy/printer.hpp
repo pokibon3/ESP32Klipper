@@ -290,6 +290,8 @@ private:
     bool check_move(Move &m, std::string *err);
     void check_active(double max_step_gen_time);
     bool tmc_init(std::string *err);
+    // Normal mode: set the drivers up before the first move (see .cpp)
+    bool tmc_prepare(std::string *err);
     void motor_off(std::string *err);
     void send_enable(PrinterStepper &s, double print_time, bool on);
     void throttle();
