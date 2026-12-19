@@ -140,7 +140,7 @@ kl::run_m2_axis_test(const std::string &port, int baud, double distance,
     th.dwell(0.300);
 
     // Moves: +distance at 50 mm/s, then back half way at 100 mm/s
-    double pos[3] = {distance, 0., 0.};
+    double pos[4] = {distance, 0., 0., 0.};
     th.move(pos, 50.);
     loop.throttle();
     pos[0] = distance / 2.;

@@ -158,7 +158,8 @@ PrinterStepper::get_mcu_position() const
 }
 
 bool
-Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
+Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err,
+                      bool rail)
 {
     auto s = std::make_unique<PrinterStepper>();
     s->name = sec.get_name();
@@ -187,6 +188,7 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
     if (!parse_gear_ratio(sec, &gearing, err))
         return false;
     double steps_per_rotation = (double)(full_steps * microsteps) * gearing;
+    s->steps_per_rotation = steps_per_rotation;
     s->step_dist = s->rotation_distance / steps_per_rotation;
     if (sec.has("step_pulse_duration"))
         s->step_pulse_duration = sec.getfloat("step_pulse_duration", 0., 0.,
@@ -205,50 +207,55 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
                 && o->enable_pin.pin == s->enable_pin.pin)
                 s->enable_line = o.get();
     }
-    // stepper.py PrinterRail (homing parameters are used by M4)
-    s->endstop_pin = sec.get("endstop_pin", "");
-    s->position_endstop = sec.getfloat("position_endstop", 0.);
-    s->position_min = sec.getfloat("position_min", 0.);
-    s->position_max = sec.getfloat("position_max", 0., NAN, NAN,
-                                   s->position_min);
-    if (!sec.has("position_max"))
-        sec.get("position_max");
-    if (s->position_endstop < s->position_min
-        || s->position_endstop > s->position_max) {
-        *err = "position_endstop in section '" + s->name
-               + "' must be between position_min and position_max";
-        return false;
-    }
-    // stepper.py PrinterRail homing parameters
-    s->homing_speed = sec.getfloat("homing_speed", 5., NAN, NAN, 0.);
-    s->second_homing_speed = sec.getfloat("second_homing_speed",
-                                          s->homing_speed / 2., NAN, NAN, 0.);
-    s->homing_retract_speed = sec.getfloat("homing_retract_speed",
-                                           s->homing_speed, NAN, NAN, 0.);
-    s->homing_retract_dist = sec.getfloat("homing_retract_dist", 5., 0.);
-    if (sec.has("homing_positive_dir")) {
-        s->homing_positive_dir = sec.getboolean("homing_positive_dir", false);
-    } else {
-        double axis_len = s->position_max - s->position_min;
-        if (s->position_endstop <= s->position_min + axis_len / 4.)
-            s->homing_positive_dir = false;
-        else if (s->position_endstop >= s->position_max - axis_len / 4.)
-            s->homing_positive_dir = true;
-        else {
-            *err = "Unable to infer homing_positive_dir in section '"
-                   + s->name + "'";
+    if (rail) {
+        // stepper.py PrinterRail (homing parameters are used by M4)
+        s->endstop_pin = sec.get("endstop_pin", "");
+        s->position_endstop = sec.getfloat("position_endstop", 0.);
+        s->position_min = sec.getfloat("position_min", 0.);
+        s->position_max = sec.getfloat("position_max", 0., NAN, NAN,
+                                       s->position_min);
+        if (!sec.has("position_max"))
+            sec.get("position_max");
+        if (s->position_endstop < s->position_min
+            || s->position_endstop > s->position_max) {
+            *err = "position_endstop in section '" + s->name
+                   + "' must be between position_min and position_max";
             return false;
         }
+        // stepper.py PrinterRail homing parameters
+        s->homing_speed = sec.getfloat("homing_speed", 5., NAN, NAN, 0.);
+        s->second_homing_speed = sec.getfloat(
+            "second_homing_speed", s->homing_speed / 2., NAN, NAN, 0.);
+        s->homing_retract_speed = sec.getfloat("homing_retract_speed",
+                                               s->homing_speed, NAN, NAN, 0.);
+        s->homing_retract_dist = sec.getfloat("homing_retract_dist", 5., 0.);
+        if (sec.has("homing_positive_dir")) {
+            s->homing_positive_dir = sec.getboolean("homing_positive_dir",
+                                                    false);
+        } else {
+            double axis_len = s->position_max - s->position_min;
+            if (s->position_endstop <= s->position_min + axis_len / 4.)
+                s->homing_positive_dir = false;
+            else if (s->position_endstop >= s->position_max - axis_len / 4.)
+                s->homing_positive_dir = true;
+            else {
+                *err = "Unable to infer homing_positive_dir in section '"
+                       + s->name + "'";
+                return false;
+            }
+        }
     }
-
     PrinterStepper *sp = s.get();
     // Motion objects (MCU_stepper.__init__ / setup_itersolve)
     sp->se = mq_->allocate_syncemitter(sp->name.c_str(), true);
     sp->sc = syncemitter_get_stepcompress(sp->se);
+    sp->invert_dir = sp->orig_invert_dir = sp->dir_pin.invert;
     stepcompress_set_invert_sdir(sp->sc, sp->dir_pin.invert);
     // setup_itersolve() of corexy.py, corexz.py, hybrid_corexy.py and
-    // cartesian.py
-    if (kinematics_ == "corexy" && kin_axis != 'z')
+    // cartesian.py (the extruder sets its own: kin_axis 0)
+    if (!rail)
+        ; // extruder: extruder_stepper_alloc() by the caller
+    else if (kinematics_ == "corexy" && kin_axis != 'z')
         sp->kin_sk = corexy_stepper_alloc(kin_axis == 'x' ? '+' : '-');
     else if (kinematics_ == "corexz" && kin_axis != 'y')
         sp->kin_sk = corexz_stepper_alloc(kin_axis == 'x' ? '+' : '-');

@@ -23,8 +23,7 @@ Printer::check_move(Move &m, std::string *err)
 {
     auto move_error = [&](const char *msg) {
         if (err)
-            *err = fmt("%s: %.3f %.3f %.3f [%.3f]", msg, m.end_pos[0],
-                       m.end_pos[1], m.end_pos[2], 0.);
+            *err = m.move_error(msg);
         return false;
     };
     auto check_endstops = [&]() {

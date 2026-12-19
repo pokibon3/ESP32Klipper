@@ -327,7 +327,7 @@ private:
     std::unique_ptr<ToolHead> th_;
     std::unique_ptr<PwmTool> laser_;
     std::vector<stepper_kinematics *> sks_;
-    double last_pos_[3] = {0., 0., 0.};
+    double last_pos_[4] = {0., 0., 0., 0.}; // XYZE (E unused)
     bool absolute_ = true;
     double speed_ = 25.; // gcode_move.py default speed
     double est_ = 0.;

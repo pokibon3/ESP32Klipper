@@ -416,3 +416,17 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 - 本家（Python）は遅いので、ステップを作る前に送信スレッドが trsync のコマンドを書き終えている。こちらは速いので、両方が同時に待ちになり、ステップが先に出る。実機では本家も `req_clock` 順に並べるので、こちらと同じ順になりうる。MCU の動きはどちらでも同じ
 
 バッチ実行のときだけ、`home_start()` のあとで送信スレッドが書き終えるのを待つ（`SerialHdl::wait_written()`）。これで本家と同じ順になる。`kinematics.gcode` に途中の G28 を入れ、3つの運動学で3回ずつ一致することを確かめた。
+
+## 押出機の動き（`kinematics/extruder.py`、2026-12-20）
+
+P0'（CPU の見積もり）のために、押出機の動きを本家どおりに移した。ヒーターは P1 で入れる。
+
+- ToolHead の位置を XYZE の4軸にした（`MOVE_AXES`）。`Move` は本家と同じく、XYZ が動かない移動を押し出しだけの移動（`is_kinematic_move` が偽、加速度 99999999.9）として扱う。E の確認・角の速さ・trapq への追加は、ToolHead の追加の軸（`ExtraAxis`、本家の `extra_axes[0]`）が行う。`[extruder]` が無ければ `DummyExtruder` で、E を動かすと本家と同じ `Extrude when no extruder present: x y z [e]` のエラー
+- `[extruder]`（`extruder.cpp`）：`PrinterExtruder` の押し出し量の上限（`max_extrude_cross_section`）、押し出しだけの移動の速さ・加速度・距離の上限、`instantaneous_corner_velocity`、専用の trapq。`ExtruderStepper` の `pressure_advance` と `pressure_advance_smooth_time`（`kin_extruder.c` をそのまま使う。平滑化の幅はステップ生成の先読み `kin_flush_delay` に入る）
+- 押出機のステッパーは `steppers_` の4番目に入る（有効・無効、TMC、`FORCE_MOVE` は XYZ と同じに扱う）。運動学だけのところ（原点復帰、`GET_POSITION`、Input Shaper、`set_position`）は `kin_steppers()`（最初の3つ）を使う
+- G1 の E は本家の `gcode_move.py` と同じ計算（`M82`/`M83`、`extrude_factor`）。前は E を変えるとエラーにしていた
+- `register_mux_default()`：本家の `register_mux_command(..., None, ...)`（キーが無いときの既定）。`SET_PRESSURE_ADVANCE` が使う
+
+本家との比較：`tools/klipper_ref/cases/extruder.cfg`（SKR Pico の E0、ヒーターつき）で `extruder.gcode`（Bambu Studio でスライスしたドームの1・2層目、約 1000 行。途中でプレッシャーアドバンスの値と平滑化の時間を変え、最後に絶対 E・押し出しだけの移動・引き戻し）。押出機のステップ（`queue_step` 3151 個、向きの切り替え 330 回）を含めて一致する。ヒーターはまだ無いので `--ignore-pins gpio23,gpio27` でヒーターの MCU オブジェクトを除いて比べる。コマンドの返答とエラー（`extruder_cmds.gcode`、`extruder_error.gcode`、`extruder_pa_error.gcode`、`[extruder]` なしの `extruder_none.gcode`）も一致する。
+
+仮想 MCU（`tools/sim_mcu`）に ADC（`adccmds.c`、gpio26〜29、`ADC_MAX` 4095、読みは 25℃ ほどの固定値）を足した。本家はヒーターの温度センサーに `ADC_MAX` を要るので、これが無いと本家の側が動かない。

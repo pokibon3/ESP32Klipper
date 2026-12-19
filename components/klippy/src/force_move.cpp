@@ -146,7 +146,7 @@ Printer::manual_move(PrinterStepper &s, double dist, double speed,
     mcu_pos = s.get_mcu_position();
     s.force_sk = nullptr;
     syncemitter_set_stepper_kinematics(s.se, s.active_sk());
-    itersolve_set_trapq(s.active_sk(), toolhead_->get_trapq(), s.step_dist);
+    itersolve_set_trapq(s.active_sk(), s.motion_trapq, s.step_dist);
     set_mcu_position(mcu_pos);
     mq_->wipe_trapq(force_trapq_);
 }

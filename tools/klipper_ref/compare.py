@@ -2,7 +2,8 @@
 """Compare the MCU commands of ESP32Klipper with upstream Klipper's for the
 same printer.cfg and G-code file (both in batch mode, no MCU needed).
 
-    python3 tools/klipper_ref/compare.py <printer.cfg> <file.gcode> [out_dir]
+    python3 tools/klipper_ref/compare.py [--ignore-pins P1,P2] \
+        <printer.cfg> <file.gcode> [out_dir]
 
 Runs upstream Klipper (klipper_batch.py) and build/host/batch_host
 (ninja -C build/host batch_host), decodes both with Klipper's
@@ -15,6 +16,8 @@ parsedump.py, and compares:
     result)
   - the G-code responses ("// ...", "!! ...") in order, without Klipper's
     "ok" acks and its state reports at start and exit
+--ignore-pins leaves out the objects on those MCU pins (their config and
+commands), for a part of the config that ESP32Klipper does not port yet.
 Exit status 0 when they match.
 
 This file may be distributed under the terms of the GNU GPLv3 license.
@@ -28,6 +31,11 @@ PY = os.path.join(TOP, 'build', 'klippy_env', 'bin', 'python')
 DICT = os.path.join(TOP, 'build', 'sim_mcu', 'klipper.dict')
 BATCH_HOST = os.path.join(TOP, 'build', 'host', 'batch_host')
 MAX_SHOWN = 10
+IGNORE_PINS = set()
+
+
+def ignored(name):
+    return name.split(':', 1)[-1] in IGNORE_PINS
 
 
 def oid_names(config, runtime):
@@ -74,14 +82,20 @@ def split(path):
     for line in runtime:
         m = re.search(r'\boid=(\d+)', line)
         key = names.get(m.group(1), m.group(1)) if m else '-'
+        if ignored(key):
+            continue
         by_oid.setdefault(key, []).append(rename(line, names))
     # finalize_config crc depends on the order: compare without it
     for i, l in enumerate(config):
         m = re.match(r'config_trsync oid=(\d+)', l)
         if m and m.group(1) not in names:
             names[m.group(1)] = 'trsync:?'
+    def keep(l):
+        m = re.search(r'\boid=(\d+)', l)
+        return not (m and ignored(names.get(m.group(1), '')))
     config = sorted(rename(l, names) for l in config
-                    if not l.startswith(('allocate_oids', 'finalize_config')))
+                    if not l.startswith(('allocate_oids', 'finalize_config'))
+                    and keep(l))
     return config, by_oid
 
 
@@ -103,11 +117,14 @@ def show(name, a, b, i):
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
+    args = sys.argv[1:]
+    if args[:1] == ['--ignore-pins'] and len(args) > 1:
+        IGNORE_PINS.update(p for p in args[1].split(',') if p)
+        args = args[2:]
+    if len(args) not in (2, 3):
         sys.exit(__doc__)
-    cfg, gcode = sys.argv[1:3]
-    out = sys.argv[3] if len(sys.argv) == 4 else os.path.join(TOP, 'build',
-                                                              'cmp')
+    cfg, gcode = args[:2]
+    out = args[2] if len(args) == 3 else os.path.join(TOP, 'build', 'cmp')
     os.makedirs(out, exist_ok=True)
     base = os.path.splitext(os.path.basename(gcode))[0]
     ref = os.path.join(out, base + '.klipper.txt')

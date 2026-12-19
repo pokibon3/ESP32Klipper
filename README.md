@@ -89,7 +89,8 @@ gcode:
 | | `[servo]` | ○ | ○ | `SET_SERVO` |
 | | `[fan]` | ○ | ○ | M106/M107。`hardware_pwm`、`enable_pin`、`kick_start_time` など。回転数（`tachometer_pin`）は無い |
 | | `[neopixel]` | ○ | × | |
-| 3D プリンター | 押出機、ヒーター、温度 | ○ | × | M104/M105/M140 は何もしない（エラーにしない） |
+| 3D プリンター | 押出機の動き（`[extruder]`、プレッシャーアドバンス） | ○ | △ | E 軸、`SET_PRESSURE_ADVANCE`、`SET_EXTRUDER_ROTATION_DISTANCE`。押出機は1台だけ |
+| | ヒーター、温度 | ○ | × | `[extruder]` のヒーターのオプションは読み飛ばす（押し出しは温度に関係なくできる）。M104/M105/M140 は何もしない（エラーにしない） |
 | | `[bed_mesh]`、プローブ、Z の傾き補正 | ○ | × | |
 | G-code・マクロ | 移動・状態の基本の G-code（G0/G1/G4/G28/G90/G91/G92、M114 など） | ○ | ○ | 一覧は下の表 |
 | | `[gcode_macro]`（Jinja2） | ○ | △ | 必要な部分だけ C++ で実装。`{% macro %}`、`{% include %}` は無い |
@@ -114,8 +115,8 @@ gcode:
 
 | 区分 | セクション |
 | --- | --- |
-| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
-| 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder]`、`[heater_bed]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
+| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[extruder]`（動きだけ）、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
+| 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder1]`、`[heater_bed]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
 | 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[include]`（printer.cfg は 1 ファイルにまとめる）、`[mcu host]`、複数の MCU、`SAVE_CONFIG` |
 
 **G-code コマンド**
@@ -144,7 +145,7 @@ gcode:
 - Input Shaper の共振測定（`TEST_RESONANCES`、`SHAPER_CALIBRATE`）。`[input_shaper]` に値を書けば使える
 - TMC の位相オフセットの追跡、StallGuard の連続取得
 - 描画中のプレビュー、日本語表示
-- 3D プリンタの機能（押出機、ヒーター、ベッドメッシュなど）。対応の計画は `docs/design.md` の第 14 章
+- 3D プリンタの機能（ヒーター、温度、ベッドメッシュなど。押出機は動きだけある）。対応の計画は `docs/design.md` の第 14 章
 
 ## 使い方
 

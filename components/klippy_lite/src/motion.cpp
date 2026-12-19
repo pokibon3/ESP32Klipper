@@ -299,24 +299,40 @@ MotionQueuing::flush_handler(double est_print_time)
  * Move (toolhead.py Move)
  ****************************************************************/
 
-Move::Move(const ToolHead &th, const double start[3], const double end[3],
-           double speed)
+Move::Move(const ToolHead &th, const double start[MOVE_AXES],
+           const double end[MOVE_AXES], double speed)
+    : toolhead(th)
 {
     accel = th.max_accel;
     junction_deviation = th.junction_deviation;
     double velocity = std::min(speed, th.max_velocity);
-    double sum = 0.;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < MOVE_AXES; i++) {
         start_pos[i] = start[i];
         end_pos[i] = end[i];
         axes_d[i] = end[i] - start[i];
-        sum += axes_d[i] * axes_d[i];
     }
-    move_d = std::sqrt(sum);
-    // Extrude-only moves do not exist in this port (no extruder axis);
-    // ToolHead::move() drops zero length moves before constructing a Move.
-    double inv_move_d = 1. / move_d;
-    for (int i = 0; i < 3; i++)
+    move_d = std::sqrt(axes_d[0] * axes_d[0] + axes_d[1] * axes_d[1]
+                       + axes_d[2] * axes_d[2]);
+    double inv_move_d;
+    if (move_d < .000000001) {
+        // Extrude only move
+        for (int i = 0; i < 3; i++) {
+            end_pos[i] = start[i];
+            axes_d[i] = 0.;
+        }
+        move_d = 0.;
+        for (int i = 3; i < MOVE_AXES; i++)
+            move_d = std::max(move_d, std::fabs(axes_d[i]));
+        inv_move_d = 0.;
+        if (move_d)
+            inv_move_d = 1. / move_d;
+        accel = 99999999.9;
+        velocity = speed;
+        is_kinematic_move = false;
+    } else {
+        inv_move_d = 1. / move_d;
+    }
+    for (int i = 0; i < MOVE_AXES; i++)
         axes_r[i] = axes_d[i] * inv_move_d;
     min_move_t = move_d / velocity;
     max_start_v2 = 0.;
@@ -346,11 +362,22 @@ Move::limit_next_junction_speed(double speed)
     next_junction_v2 = std::min(next_junction_v2, speed * speed);
 }
 
+std::string
+Move::move_error(const char *msg) const
+{
+    char buf[160];
+    snprintf(buf, sizeof(buf), "%s: %.3f %.3f %.3f [%.3f]", msg, end_pos[0],
+             end_pos[1], end_pos[2], end_pos[3]);
+    return buf;
+}
+
 void
 Move::calc_junction(const Move &prev)
 {
-    // DummyExtruder.calc_junction() returns move.max_cruise_v2
-    double ea_v2 = max_cruise_v2;
+    if (!is_kinematic_move || !prev.is_kinematic_move)
+        return;
+    // Allow extra axes to calculate maximum junction
+    double ea_v2 = toolhead.get_extruder()->calc_junction(prev, *this, 3);
     double max_start = std::min({max_cruise_v2, prev.max_cruise_v2,
                                  prev.next_junction_v2,
                                  prev.max_start_v2 + prev.delta_v2, ea_v2});
@@ -397,6 +424,24 @@ Move::set_junction(double start_v2, double cruise_v2, double end_v2)
     accel_t = accel_d / ((start_v + cruise_v) * 0.5);
     cruise_t = cruise_d / cruise_v;
     decel_t = decel_d / ((end_v + cruise_v) * 0.5);
+}
+
+/****************************************************************
+ * DummyExtruder (kinematics/extruder.py)
+ ****************************************************************/
+
+bool
+DummyExtruder::check_move(Move &move, int, std::string *err)
+{
+    if (err)
+        *err = move.move_error("Extrude when no extruder present");
+    return false;
+}
+
+double
+DummyExtruder::calc_junction(const Move &, const Move &move, int)
+{
+    return move.max_cruise_v2;
 }
 
 /****************************************************************
@@ -557,11 +602,15 @@ ToolHead::process_lookahead(bool lazy)
     // Queue moves into trapezoid motion queue (trapq)
     double next_move_time = print_time_;
     for (auto &move : moves) {
-        trapq_append(trapq_, next_move_time,
-                     move->accel_t, move->cruise_t, move->decel_t,
-                     move->start_pos[0], move->start_pos[1], move->start_pos[2],
-                     move->axes_r[0], move->axes_r[1], move->axes_r[2],
-                     move->start_v, move->cruise_v, move->accel);
+        if (move->is_kinematic_move)
+            trapq_append(trapq_, next_move_time,
+                         move->accel_t, move->cruise_t, move->decel_t,
+                         move->start_pos[0], move->start_pos[1],
+                         move->start_pos[2],
+                         move->axes_r[0], move->axes_r[1], move->axes_r[2],
+                         move->start_v, move->cruise_v, move->accel);
+        if (move->axes_d[3])
+            extruder_->process_move(next_move_time, *move, 3);
         next_move_time = (next_move_time + move->accel_t + move->cruise_t
                           + move->decel_t);
         for (auto &cb : move->timing_callbacks)
@@ -634,21 +683,17 @@ ToolHead::set_position(const double newpos[3])
 }
 
 bool
-ToolHead::move(const double newpos[3], double speed, std::string *err)
+ToolHead::move(const double newpos[MOVE_AXES], double speed, std::string *err)
 {
-    double d2 = 0.;
-    for (int i = 0; i < 3; i++) {
-        double d = newpos[i] - commanded_pos_[i];
-        d2 += d * d;
-    }
-    // Same threshold as Move.__init__ (move_d < .000000001 has no XYZ motion)
-    if (std::sqrt(d2) < .000000001)
-        return true;
     auto move = std::make_unique<Move>(*this, commanded_pos_, newpos, speed);
+    if (!move->move_d)
+        return true;
     // kinematics check_move(): limits and per-axis speed limits
-    if (check_move && !check_move(*move, err))
+    if (move->is_kinematic_move && check_move && !check_move(*move, err))
         return false;
-    for (int i = 0; i < 3; i++)
+    if (move->axes_d[3] && !extruder_->check_move(*move, 3, err))
+        return false;
+    for (int i = 0; i < MOVE_AXES; i++)
         commanded_pos_[i] = move->end_pos[i];
     move_count_++;
     bool want_flush = lookahead_.add_move(std::move(move));
@@ -661,24 +706,24 @@ bool
 ToolHead::drip_move(const double newpos[3], double speed,
                     const std::function<bool()> &triggered, std::string *err)
 {
-    // toolhead.py drip_move()
-    double d2 = 0.;
-    for (int i = 0; i < 3; i++) {
-        double d = newpos[i] - commanded_pos_[i];
-        d2 += d * d;
-    }
+    // toolhead.py drip_move(): newpos[:3] + commanded_pos[3:]
+    double pos[MOVE_AXES] = {newpos[0], newpos[1], newpos[2],
+                             commanded_pos_[3]};
     std::unique_ptr<Move> move;
-    if (std::sqrt(d2) >= .000000001) {
-        move = std::make_unique<Move>(*this, commanded_pos_, newpos, speed);
-        if (check_move && !check_move(*move, err))
-            return false;
+    {
+        auto m = std::make_unique<Move>(*this, commanded_pos_, pos, speed);
+        if (m->move_d) {
+            if (check_move && !check_move(*m, err))
+                return false;
+            move = std::move(m);
+        }
     }
     // Make sure stepper movement doesn't start before nominal start time
     dwell(mq_.get_kin_flush_delay());
     process_lookahead();
     // _drip_load_trapq()
     if (move) {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < MOVE_AXES; i++)
             commanded_pos_[i] = move->end_pos[i];
         lookahead_.add_move(std::move(move));
     }
@@ -698,6 +743,13 @@ ToolHead::drip_move(const double newpos[3], double speed,
     // Move finished; cleanup any remnants on trapq
     mq_.wipe_trapq(trapq_);
     return true;
+}
+
+void
+ToolHead::set_extruder(ExtraAxis *extruder, double extrude_pos)
+{
+    extruder_ = extruder ? extruder : &dummy_extruder_;
+    commanded_pos_[3] = extrude_pos;
 }
 
 void

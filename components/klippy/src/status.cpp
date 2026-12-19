@@ -159,6 +159,8 @@ Printer::object_names()
         n.push_back("display_status");
     if (fan_)
         n.push_back("fan");
+    if (extruder_)
+        n.push_back("extruder");
     for (auto &s : servos_)
         n.push_back("servo " + s->name);
     for (auto &op : output_pins_)
@@ -235,7 +237,19 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("estimated_print_time",
               num(ready_ ? mcu_.estimated_print_time(monotonic()) : 0.));
         o.set("stalls", JValue::integer((int64_t)toolhead_->runouts()));
-        o.set("extruder", JValue::str(""));
+        o.set("extruder", JValue::str(extruder_ ? "extruder" : ""));
+    } else if (name == "extruder" && extruder_) {
+        // PrinterExtruder.get_status() without the heater (not ported)
+        o.set("can_extrude", JValue::boolean(true));
+        if (extruder_->stepper) {
+            o.set("pressure_advance", num(extruder_->pressure_advance));
+            o.set("smooth_time",
+                  num(extruder_->pressure_advance_smooth_time));
+            o.set("motion_queue",
+                  extruder_->motion_queue.empty()
+                      ? JValue::none()
+                      : JValue::str(extruder_->motion_queue));
+        }
     } else if (name == "gcode_move") {
         double gp[3], ho[3];
         for (int i = 0; i < 3; i++) {

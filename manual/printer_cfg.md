@@ -81,6 +81,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | `[servo 名前]` | 対応 | `SET_SERVO` |
 | `[force_move]` | 対応 | `enable_force_move: True` で `FORCE_MOVE`・`SET_KINEMATIC_POSITION`（本家と同じ） |
 | `[duplicate_pin_override]` | 対応 | `pins` に書いたピンは何か所でも使える |
+| `[extruder]` | 一部 | 押出機の動きとプレッシャーアドバンス（4.11）。ヒーターはまだ無い |
 | 上記以外 | 未対応 | 警告して読み飛ばします（8 章） |
 
 ### 4.2 `[mcu]`
@@ -178,6 +179,16 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 - `[virtual_sdcard]`：`path` は書く必要がありますが、値は使いません。G-code の場所はボードで決まります（内蔵ストレージの `/data/gcodes`、microSD のあるボードはカードの `/gcodes` か一番上）。`on_error_gcode` は読みますが実行しません
 - `[pause_resume]`：`recover_velocity`（既定 50）
 
+### 4.11 `[extruder]`
+
+使えるオプション：ステッパーの `step_pin` `dir_pin` `enable_pin` `microsteps` `rotation_distance` `full_steps_per_rotation` `gear_ratio` `step_pulse_duration`、`nozzle_diameter` `filament_diameter` `max_extrude_cross_section` `max_extrude_only_velocity` `max_extrude_only_accel` `max_extrude_only_distance` `instantaneous_corner_velocity` `pressure_advance` `pressure_advance_smooth_time`
+
+- E 軸の動き（押し出しだけの移動、引き戻し、XY と同時の押し出し）、押し出し量の上限の確認、プレッシャーアドバンスは本家と同じです（本家の `kin_extruder.c` をそのまま使います）
+- ヒーターと温度センサーはまだありません。`heater_pin` `sensor_type` `sensor_pin` `control` `pid_*` `min_temp` `max_temp` `min_extrude_temp` などは「not supported」と警告して読み飛ばします。温度に関係なく押し出せるので、ヒーターを MCU に配線していても加熱はしません
+- 押出機は1台だけです（`[extruder1]`、`[extruder_stepper]` はありません）
+- `[tmc2209 extruder]` も書けます
+- コマンド：`SET_PRESSURE_ADVANCE`、`SET_EXTRUDER_ROTATION_DISTANCE`、`SYNC_EXTRUDER_MOTION`（`MOTION_QUEUE=extruder` か空）、`ACTIVATE_EXTRUDER`
+
 ## 5. G-code コマンド
 
 ### 5.1 使えるコマンド
@@ -190,6 +201,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | エンドストップ | `QUERY_ENDSTOPS` `M119` |
 | モーター | `M18` `M84` `SET_STEPPER_ENABLE` `STEPPER_BUZZ` `FORCE_MOVE`（`[force_move]` が要る） |
 | ピン | `SET_PIN` |
+| 押出機 | `SET_PRESSURE_ADVANCE` `SET_EXTRUDER_ROTATION_DISTANCE` `SYNC_EXTRUDER_MOTION` `ACTIVATE_EXTRUDER`（`[extruder]` が要る） |
 | TMC2209 | `SET_TMC_CURRENT` `SET_TMC_FIELD` `INIT_TMC` `DUMP_TMC` |
 | マクロ | `SET_GCODE_VARIABLE` `SAVE_GCODE_STATE` `RESTORE_GCODE_STATE` |
 | SD 印刷 | `SDCARD_PRINT_FILE` `SDCARD_RESET_FILE` `M20` `M21` `M23` `M24` `M25` `M26` `M27` `SET_PRINT_STATS_INFO`（何もしない） |
@@ -205,7 +217,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | `M104` `M105` `M106` `M107` `M140` | ヒーターやファンが無いとき、本家と同じく `M104 S0` `M140 S0` `M107` `M106 S0` `M105` は何もせず、ほかは `Unknown command` と返します。`M106` `M107` は `[fan]` か、マクロで定義すればそちらを使います |
 | `SAVE_CONFIG` `SHAPER_CALIBRATE` `SET_INPUT_SHAPER` `BED_MESH_*` `PROBE` など | ありません |
 | 知らないコマンド | `Unknown command:"..."` と表示し、印刷は止めずに次の行へ進みます（本家と同じ） |
-| E（押し出し） | 押し出し機は無いので、E の値を変える移動はエラーになります |
+| E（押し出し） | `[extruder]` が無ければ、本家と同じく `Extrude when no extruder present` のエラーになります |
 
 `G00` `G01` `M03` `M05` のようにゼロの付いた書き方は、本家と同じくマクロで定義します（例は `config/atoms3r_printer.cfg`）。G-code の読み方（空白なしの `G1X12.3Y4.56` など）は本家と同じです。
 
@@ -252,7 +264,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 | 分類 | セクション |
 | --- | --- |
-| 押し出し・温度 | `[extruder]` `[heater_bed]` `[heater_generic]` `[temperature_sensor]` `[temperature_fan]` `[verify_heater]` |
+| 押し出し・温度 | `[extruder1]` `[extruder_stepper]` `[heater_bed]` `[heater_generic]` `[temperature_sensor]` `[temperature_fan]` `[verify_heater]` |
 | ファン | `[heater_fan]` `[controller_fan]` `[fan_generic]` |
 | プローブ・ベッド | `[probe]` `[bltouch]` `[bed_mesh]` `[safe_z_home]` `[z_tilt]` `[quad_gantry_level]` `[screws_tilt_adjust]` |
 | 動きの補助 | `[firmware_retraction]` `[skew_correction]` `[endstop_phase]` `[manual_stepper]` |

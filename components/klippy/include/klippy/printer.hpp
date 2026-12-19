@@ -71,6 +71,9 @@ struct PrinterStepper {
     int oid = -1;
     PinParams step_pin, dir_pin;
     double rotation_distance = 0., step_dist = 0.;
+    double steps_per_rotation = 0.;
+    bool invert_dir = false, orig_invert_dir = false; // dir_pin inversion
+    trapq *motion_trapq = nullptr; // the trapq it follows (set_trapq())
     double step_pulse_duration = -1.; // < 0: not set
     bool req_step_both_edge = false, step_both_edge = false;
     syncemitter *se = nullptr;
@@ -285,6 +288,7 @@ private:
     struct DelayedGcode;
     struct Fan;
     struct Servo;
+    struct Extruder;
     struct DisplayStatus;
 
     struct ShaperParams {
@@ -294,7 +298,17 @@ private:
         double A[5], T[5];
     };
 
-    bool load_stepper(ConfigSection sec, char kin_axis, std::string *err);
+    // stepper.py PrinterStepper (+ PrinterRail when rail is true)
+    bool load_stepper(ConfigSection sec, char kin_axis, std::string *err,
+                      bool rail = true);
+    // The kinematic steppers (stepper_x, _y, _z: the first three of
+    // steppers_, which also holds the extruder stepper)
+    std::vector<PrinterStepper *> kin_steppers() const {
+        std::vector<PrinterStepper *> v;
+        for (size_t i = 0; i < steppers_.size() && i < 3; i++)
+            v.push_back(steppers_[i].get());
+        return v;
+    }
     bool load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err);
     void output_pin_flush(OutputPin &p, double must_flush_time);
     // mcu.py MCU_pwm / MCU_digital_out: config commands, set_pwm()
@@ -313,6 +327,13 @@ private:
     // MCU_pwm.next_aligned_print_time()
     double output_pin_aligned_time(OutputPin &p, double print_time,
                                    double allow_early);
+    // kinematics/extruder.py (extruder.cpp)
+    bool load_extruder(std::set<std::string> *handled, std::string *err);
+    void extruder_connect();
+    void set_pressure_advance(double pressure_advance, double smooth_time);
+    void register_extruder_commands();
+    bool cmd_SET_E_ROTATION_DISTANCE(PrinterStepper &s, GCodeCommand &g,
+                                     std::string *err);
     // servo.py (servo.cpp)
     bool load_servos(std::set<std::string> *handled, std::string *err);
     // fan.py (fan.cpp)
@@ -418,6 +439,7 @@ private:
     std::vector<std::unique_ptr<OutputPin>> fan_pins_;
     std::unique_ptr<Fan> fan_;
     std::vector<std::unique_ptr<Servo>> servos_;
+    std::unique_ptr<Extruder> extruder_;
     std::vector<std::unique_ptr<Tmc2209>> tmcs_;
     std::vector<std::unique_ptr<McuEndstop>> endstops_;
     std::vector<std::unique_ptr<Macro>> macros_;

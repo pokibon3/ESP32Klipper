@@ -17,6 +17,7 @@ set(CHELPER_SRCS
     ${KLIPPER_CHELPER_DIR}/kin_corexz.c
     ${KLIPPER_CHELPER_DIR}/kin_cartesian.c
     ${KLIPPER_CHELPER_DIR}/kin_shaper.c
+    ${KLIPPER_CHELPER_DIR}/kin_extruder.c
     ${CMAKE_CURRENT_LIST_DIR}/port/pyhelper_port.c
 )
 

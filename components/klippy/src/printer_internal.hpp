@@ -76,6 +76,26 @@ struct Printer::Servo {
     double pwm_from_pulse_width(double width) const;
 };
 
+// kinematics/extruder.py PrinterExtruder + ExtruderStepper ([extruder])
+struct Printer::Extruder : public ExtraAxis {
+    double last_position = 0.;
+    double nozzle_diameter = 0., filament_area = 0., max_extrude_ratio = 0.;
+    double max_e_velocity = 0., max_e_accel = 0., max_e_dist = 0.;
+    double instant_corner_v = 1.;
+    trapq *tq = nullptr;
+    // ExtruderStepper (nullptr: no step_pin/dir_pin/rotation_distance)
+    PrinterStepper *stepper = nullptr;
+    double config_pa = 0., config_smooth_time = 0.040;
+    double pressure_advance = 0., pressure_advance_smooth_time = 0.;
+    std::string motion_queue;
+
+    bool check_move(Move &move, int ea_index, std::string *err) override;
+    double calc_junction(const Move &prev_move, const Move &move,
+                         int ea_index) override;
+    void process_move(double print_time, const Move &move,
+                      int ea_index) override;
+};
+
 // fan.py Fan ([fan] = PrinterFan)
 struct Printer::Fan {
     std::string name;            // status object name ("fan")

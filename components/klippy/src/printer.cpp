@@ -288,6 +288,8 @@ Printer::load_config(const std::string &text, std::string *err,
     std::set<std::string> handled = {"printer", "mcu", "stepper_x",
                                       "stepper_y", "stepper_z",
                                       "duplicate_pin_override"};
+    if (!load_extruder(&handled, err))
+        return false;
     // [mcu] (serial port is chosen by the caller)
     ConfigSection mc = config_.getsection("mcu");
     mcu_serial_ = mc.get("serial", "");
@@ -350,9 +352,10 @@ Printer::load_config(const std::string &text, std::string *err,
     apply_input_shaper();
     // Register stepper kinematics with the toolhead / motion queuing
     trapq *tq = toolhead_->get_trapq();
-    for (auto &s : steppers_) {
+    for (PrinterStepper *s : kin_steppers()) {
         stepper_kinematics *sk = s->active_sk();
         itersolve_set_trapq(sk, tq, s->step_dist);
+        s->motion_trapq = tq;
         syncemitter_set_stepper_kinematics(s->se, sk);
         mq_->add_stepper_kinematics(sk);
         toolhead_->add_stepper_kinematics(sk);
@@ -426,8 +429,8 @@ Printer::setup_toolhead_hooks()
         return check_move(m, err);
     };
     toolhead_->kin_set_position = [this](const double *pos) {
-        // stepper.py MCU_stepper.set_position()
-        for (auto &s : steppers_) {
+        // stepper.py MCU_stepper.set_position() of the kinematic steppers
+        for (PrinterStepper *s : kin_steppers()) {
             int64_t mcu_pos = s->get_mcu_position();
             itersolve_set_position(s->active_sk(), pos[0], pos[1], pos[2]);
             s->mcu_position_offset = mcu_pos * s->step_dist
@@ -480,6 +483,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
             warnings_.push_back(log);
     }
     debug_stage("TMC init");
+    extruder_connect();
     shutdown_msg_.clear();
     ready_ = true;
     idle_timeout_ready();
@@ -519,6 +523,7 @@ Printer::connect_file(const std::string &out_path,
     // (stepper.py) and no TMC register access (tmc_uart.py) in batch mode.
     mq_->can_pause = false;
     gcode_.fileinput = true;
+    extruder_connect();
     shutdown_msg_.clear();
     ready_ = true;
     idle_timeout_ready();

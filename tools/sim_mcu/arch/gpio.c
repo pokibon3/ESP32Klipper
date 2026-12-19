@@ -177,6 +177,36 @@ gpio_pwm_write(struct gpio_pwm g, uint32_t val)
     pins[g.pin].level = val * 2 >= SIM_PWM_MAX;
 }
 
+// ADC, as on the RP2040: 12 bits on gpio26..gpio29
+#define SIM_ADC_MAX 4095
+#define SIM_ADC_VALUE 3911
+DECL_CONSTANT("ADC_MAX", SIM_ADC_MAX);
+
+struct gpio_adc
+gpio_adc_setup(uint32_t pin)
+{
+    if (pin < 26 || pin > 29)
+        shutdown("Not a valid ADC pin");
+    return (struct gpio_adc){ .pin = pin };
+}
+
+uint32_t
+gpio_adc_sample(struct gpio_adc g)
+{
+    return 0; // ready now
+}
+
+uint16_t
+gpio_adc_read(struct gpio_adc g)
+{
+    return SIM_ADC_VALUE;
+}
+
+void
+gpio_adc_cancel_sample(struct gpio_adc g)
+{
+}
+
 struct gpio_in
 gpio_in_setup(uint32_t pin, int8_t pull_up)
 {

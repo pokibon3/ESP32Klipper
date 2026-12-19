@@ -111,8 +111,8 @@ Printer::cmd_G1(GCodeCommand &g, std::string *err)
     }
     if (!tmc_prepare(err))
         return false;
-    const char *axes = "XYZ";
-    for (int pos = 0; pos < 3; pos++) {
+    const char *axes = "XYZE";
+    for (int pos = 0; pos < 4; pos++) {
         std::string a(1, axes[pos]);
         if (!g.has(a))
             continue;
@@ -121,22 +121,18 @@ Printer::cmd_G1(GCodeCommand &g, std::string *err)
             *err = "Unable to parse move '" + g.get_commandline() + "'";
             return false;
         }
-        if (!gm_.absolute_coord)
+        bool absolute_coord = gm_.absolute_coord;
+        if (pos == 3) {
+            v *= gm_.extrude_factor;
+            if (!gm_.absolute_extrude)
+                absolute_coord = false;
+        }
+        if (!absolute_coord)
+            // value relative to position of last move
             gm_.last_position[pos] += v;
         else
+            // value relative to base coordinate position
             gm_.last_position[pos] = v + gm_.base_position[pos];
-    }
-    if (g.has("E")) {
-        double v;
-        if (!g.get_float("E", &v, err))
-            return false;
-        double ne = (!gm_.absolute_coord || !gm_.absolute_extrude)
-            ? gm_.last_position[3] + v * gm_.extrude_factor
-            : v * gm_.extrude_factor + gm_.base_position[3];
-        if (ne != gm_.last_position[3]) {
-            *err = "Extrude when no extruder present";
-            return false;
-        }
     }
     if (g.has("F")) {
         double f;
@@ -287,7 +283,7 @@ Printer::cmd_GET_POSITION(GCodeCommand &, std::string *err)
 {
     toolhead_->get_last_move_time();
     std::string mcu_pos = "mcu:", stepper_pos = "stepper:";
-    for (auto &s : steppers_) {
+    for (PrinterStepper *s : kin_steppers()) {
         int64_t p;
         if (!query_mcu_position(*s, &p, err))
             return false;

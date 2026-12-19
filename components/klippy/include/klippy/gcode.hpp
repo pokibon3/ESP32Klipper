@@ -67,6 +67,10 @@ public:
     void register_mux_command(const std::string &cmd, const std::string &key,
                               const std::string &value, Handler h,
                               const std::string &desc = "");
+    // register_mux_command(cmd, key, None, ...): the handler used when
+    // the command has no key parameter
+    void register_mux_default(const std::string &cmd, const std::string &key,
+                              Handler h, const std::string &desc = "");
     bool has_command(const std::string &cmd) const;
     // Help text of a command (the desc of gcode.register_command())
     void set_help(const std::string &cmd, const std::string &desc) {
@@ -113,6 +117,7 @@ private:
         std::string key;
         std::map<std::string, Handler> values;
         std::vector<std::string> order; // registration order (messages)
+        Handler default_h; // the value None: used when the key is absent
     };
     std::map<std::string, Mux> mux_;
     Responder responder_, monitor_;

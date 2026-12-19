@@ -1,8 +1,9 @@
 // Port of klippy/toolhead.py (Move, LookAheadQueue, ToolHead) and
 // klippy/extras/motion_queuing.py (PrinterMotionQueuing) to C++.
 //
-// Only what the M1 benchmark needs is ported: XY(Z) kinematic moves, dwell,
-// set_position, lookahead callbacks, and the step generation flush logic.
+// Ported: XYZ kinematic moves plus one extra axis (E, the extruder; see
+// ExtraAxis), dwell, set_position, lookahead callbacks, and the step
+// generation flush logic.
 // Names and constants follow the Python sources so the two can be compared
 // side by side.  The Python originals are Copyright (C) 2016-2025 Kevin
 // O'Connor and others.
@@ -136,16 +137,48 @@ private:
 };
 
 class ToolHead;
+struct Move;
+
+// Positions are XYZE: toolhead.py commanded_pos[:4] (one extra axis, the
+// active extruder at index 3).
+constexpr int MOVE_AXES = 4;
+
+// toolhead.py extra_axes[0]: the active extruder (kinematics/extruder.py
+// PrinterExtruder or DummyExtruder).  ea_index is 3.
+class ExtraAxis {
+public:
+    virtual ~ExtraAxis() = default;
+    // Returns false (with *err) to reject the move
+    virtual bool check_move(Move &move, int ea_index, std::string *err) = 0;
+    virtual double calc_junction(const Move &prev_move, const Move &move,
+                                 int ea_index) = 0;
+    virtual void process_move(double print_time, const Move &move,
+                              int ea_index) = 0;
+};
+
+// kinematics/extruder.py DummyExtruder (no [extruder] section)
+class DummyExtruder : public ExtraAxis {
+public:
+    bool check_move(Move &move, int ea_index, std::string *err) override;
+    double calc_junction(const Move &prev_move, const Move &move,
+                         int ea_index) override;
+    void process_move(double, const Move &, int) override {}
+};
 
 struct Move {
-    Move(const ToolHead &th, const double start[3], const double end[3],
-         double speed);
+    Move(const ToolHead &th, const double start[MOVE_AXES],
+         const double end[MOVE_AXES], double speed);
     void limit_speed(double speed, double accel);
     void limit_next_junction_speed(double speed);
     void calc_junction(const Move &prev);
     void set_junction(double start_v2, double cruise_v2, double end_v2);
+    // toolhead.py Move.move_error()
+    std::string move_error(const char *msg = "Move out of range") const;
 
-    double start_pos[3], end_pos[3], axes_d[3], axes_r[3];
+    const ToolHead &toolhead;
+    double start_pos[MOVE_AXES], end_pos[MOVE_AXES];
+    double axes_d[MOVE_AXES], axes_r[MOVE_AXES];
+    bool is_kinematic_move = true;
     double accel, junction_deviation;
     double move_d, min_move_t;
     double max_start_v2, max_cruise_v2, delta_v2, next_junction_v2;
@@ -193,9 +226,12 @@ class ToolHead {
 public:
     ToolHead(MotionQueuing &mq, const ToolHeadConfig &cfg);
 
-    // Queue a move.  Returns false (with *err) if check_move rejects it.
-    bool move(const double newpos[3], double speed, std::string *err = nullptr);
+    // Queue a move to newpos (XYZE).  Returns false (with *err) if
+    // check_move rejects it.
+    bool move(const double newpos[MOVE_AXES], double speed,
+              std::string *err = nullptr);
     void dwell(double delay);
+    // Sets XYZ only, as toolhead.py set_position()
     void set_position(const double newpos[3]);
     void register_lookahead_callback(TimingCallback cb);
     double get_last_move_time();
@@ -203,6 +239,7 @@ public:
     // Homing move: queue newpos and send it in "drip" mode until
     // triggered() (toolhead.drip_move).  Returns false if check_move
     // rejects it.
+    // newpos: XYZ (E stays at the commanded position)
     bool drip_move(const double newpos[3], double speed,
                    const std::function<bool()> &triggered,
                    std::string *err = nullptr);
@@ -213,6 +250,9 @@ public:
     bool in_main_state() const { return special_state_ == QueuingState::Main; }
 
     const double *commanded_pos() const { return commanded_pos_; }
+    // toolhead.py set_extruder() / get_extruder(); nullptr: DummyExtruder
+    void set_extruder(ExtraAxis *extruder, double extrude_pos);
+    ExtraAxis *get_extruder() const { return extruder_; }
     double print_time() const { return print_time_; }
     trapq *get_trapq() { return trapq_; }
     void add_stepper_kinematics(stepper_kinematics *sk) { sks_.push_back(sk); }
@@ -255,7 +295,9 @@ private:
     trapq *trapq_;
     LookAheadQueue lookahead_;
     std::vector<stepper_kinematics *> sks_;
-    double commanded_pos_[3] = {0., 0., 0.};
+    double commanded_pos_[MOVE_AXES] = {0., 0., 0., 0.};
+    DummyExtruder dummy_extruder_;
+    ExtraAxis *extruder_ = &dummy_extruder_;
     double print_time_ = 0.;
     QueuingState special_state_ = QueuingState::NeedPrime;
     uint64_t move_count_ = 0;

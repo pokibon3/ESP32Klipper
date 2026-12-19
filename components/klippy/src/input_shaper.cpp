@@ -128,7 +128,7 @@ Printer::apply_input_shaper()
     // input_shaper.py _get_input_shaper_stepper_kinematics()
     if (!have_shaper_)
         return;
-    for (auto &s : steppers_) {
+    for (PrinterStepper *s : kin_steppers()) {
         stepper_kinematics *is_sk = input_shaper_alloc();
         if (input_shaper_set_sk(is_sk, s->kin_sk) < 0) {
             free(is_sk);

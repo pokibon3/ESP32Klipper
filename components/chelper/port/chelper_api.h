@@ -59,6 +59,11 @@ double itersolve_get_gen_steps_post_active(struct stepper_kinematics *sk);
 struct stepper_kinematics *corexy_stepper_alloc(char type);
 struct stepper_kinematics *corexz_stepper_alloc(char type);
 struct stepper_kinematics *cartesian_stepper_alloc(char axis);
+// kin_extruder.c
+struct stepper_kinematics *extruder_stepper_alloc(void);
+void extruder_stepper_free(struct stepper_kinematics *sk);
+void extruder_set_pressure_advance(struct stepper_kinematics *sk
+    , double print_time, double pressure_advance, double smooth_time);
 struct stepper_kinematics *input_shaper_alloc(void);
 int input_shaper_set_sk(struct stepper_kinematics *sk
                         , struct stepper_kinematics *orig_sk);

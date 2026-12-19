@@ -27,7 +27,8 @@ static constexpr int ENDSTOP_SAMPLE_COUNT = 4;
 bool
 Printer::setup_endstops(std::string *err)
 {
-    for (auto &sp : steppers_) {
+    std::vector<PrinterStepper *> rails = kin_steppers();
+    for (PrinterStepper *sp : rails) {
         PrinterStepper &s = *sp;
         if (s.endstop_pin.empty()) {
             *err = "Option 'endstop_pin' in section '" + s.name
@@ -39,8 +40,8 @@ Printer::setup_endstops(std::string *err)
             return false;
         // stepper.py lookup_endstop(): a pin already used by another rail's
         // endstop is that endstop (not done here)
-        for (auto &o : steppers_) {
-            if (o.get() == &s)
+        for (PrinterStepper *o : rails) {
+            if (o == &s)
                 break;
             PinParams op;
             if (parse_pin(o->endstop_pin, true, true, &op, nullptr)
@@ -305,7 +306,8 @@ Printer::home_axis(int axis, std::string *err)
         double axes_d = movepos - forcepos;
         double retract_r = std::min(1., rail.homing_retract_dist
                                         / std::fabs(axes_d));
-        double retractpos[3] = {homepos[0], homepos[1], homepos[2]};
+        double retractpos[4] = {homepos[0], homepos[1], homepos[2],
+                                th.commanded_pos()[3]};
         retractpos[axis] = movepos - axes_d * retract_r;
         if (!th.move(retractpos, rail.homing_retract_speed, err))
             return false;
@@ -362,7 +364,7 @@ Printer::cmd_QUERY_ENDSTOPS(GCodeCommand &, std::string *err)
 {
     double pt = toolhead_->get_last_move_time();
     std::string out;
-    for (auto &s : steppers_) {
+    for (PrinterStepper *s : kin_steppers()) {
         int trig;
         if (!s->endstop->query_endstop(pt, &trig, err))
             return false;

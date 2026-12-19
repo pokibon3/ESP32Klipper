@@ -351,6 +351,8 @@ GCodeDispatch::register_mux_command(const std::string &cmd,
         mux_[cmd].key = key;
         register_command(cmd, [this, cmd](GCodeCommand &g, std::string *err) {
             Mux &m = mux_[cmd];
+            if (m.default_h && !g.has(m.key))
+                return m.default_h(g, err);
             std::string v;
             if (!g.get(m.key, &v, err))
                 return false;
@@ -377,6 +379,19 @@ GCodeDispatch::register_mux_command(const std::string &cmd,
     if (!m.values.count(value))
         m.order.push_back(value);
     m.values[value] = std::move(h);
+}
+
+void
+GCodeDispatch::register_mux_default(const std::string &cmd,
+                                    const std::string &key, Handler h,
+                                    const std::string &desc)
+{
+    // Registers the command (with no values yet), then sets the default
+    register_mux_command(cmd, key, std::string(), nullptr, desc);
+    Mux &m = mux_[cmd];
+    m.values.erase(std::string());
+    m.order.pop_back();
+    m.default_h = std::move(h);
 }
 
 bool
