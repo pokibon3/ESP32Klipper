@@ -4,6 +4,11 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/configfile.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/printer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/stepper.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/output_pin.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/input_shaper.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/kinematics.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/gcode_move.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tmc2209.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/mcu_endstop.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/homing.cpp

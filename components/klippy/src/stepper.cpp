@@ -1,0 +1,300 @@
+// Steppers of the printer: pins.py, stepper.py (MCU_stepper and the
+// [stepper_*] rail options) and stepper_enable.py.
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+
+#include "klippy/printer.hpp"
+#include "printer_internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "klippy_lite/platform.hpp"
+
+namespace kl {
+
+static constexpr double MAX_STEPCOMPRESS_ERROR = 0.000025;
+static constexpr double MIN_BOTH_EDGE_DURATION = 0.000000500;
+static constexpr double MIN_OPTIMIZED_BOTH_EDGE_DURATION = 0.000000150;
+static constexpr double DISABLE_STALL_TIME = 0.100;
+
+/****************************************************************
+ * pins.py
+ ****************************************************************/
+
+bool
+parse_pin(const std::string &pin_desc, bool can_invert, bool can_pullup,
+          PinParams *out, std::string *err)
+{
+    auto strip = [](std::string s) {
+        size_t b = s.find_first_not_of(" \t"), e = s.find_last_not_of(" \t");
+        return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+    };
+    std::string desc = strip(pin_desc);
+    *out = PinParams();
+    if (can_pullup && !desc.empty() && (desc[0] == '^' || desc[0] == '~')) {
+        out->pullup = desc[0] == '^' ? 1 : -1;
+        desc = strip(desc.substr(1));
+    }
+    if (can_invert && !desc.empty() && desc[0] == '!') {
+        out->invert = true;
+        desc = strip(desc.substr(1));
+    }
+    size_t colon = desc.find(':');
+    if (colon == std::string::npos) {
+        out->pin = desc;
+    } else {
+        out->chip = strip(desc.substr(0, colon));
+        out->pin = strip(desc.substr(colon + 1));
+    }
+    if (out->pin.empty() || out->pin.find_first_of("^~!: ") != std::string::npos) {
+        if (err) {
+            std::string fmtd = "Invalid pin description '" + pin_desc + "'\n"
+                "Format is: [^~] [!] [chip_name:] pin_name";
+            *err = fmtd;
+        }
+        return false;
+    }
+    return true;
+}
+
+/****************************************************************
+ * PrinterStepper
+ ****************************************************************/
+
+int64_t
+PrinterStepper::get_mcu_position() const
+{
+    double mcu_pos_dist = itersolve_get_commanded_pos(active_sk())
+                          + mcu_position_offset;
+    double mcu_pos = mcu_pos_dist / step_dist;
+    return mcu_pos >= 0. ? (int64_t)(mcu_pos + .5) : (int64_t)(mcu_pos - .5);
+}
+
+bool
+Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
+{
+    auto s = std::make_unique<PrinterStepper>();
+    s->name = sec.get_name();
+    if (!parse_pin(sec.get("step_pin"), true, false, &s->step_pin, err)
+        || !parse_pin(sec.get("dir_pin"), true, false, &s->dir_pin, err))
+        return false;
+    if (s->step_pin.chip != "mcu" || s->dir_pin.chip != "mcu") {
+        *err = "Stepper pins must be on the main mcu (" + s->name + ")";
+        return false;
+    }
+    // stepper.py parse_step_distance()
+    s->rotation_distance = sec.getfloat("rotation_distance", 0., NAN, NAN, 0.);
+    if (!sec.has("rotation_distance"))
+        sec.get("rotation_distance"); // records "must be specified"
+    int64_t microsteps = sec.getint("microsteps");
+    int64_t full_steps = sec.getint("full_steps_per_rotation", 200, 1);
+    if (full_steps % 4) {
+        *err = "full_steps_per_rotation invalid in section '" + s->name + "'";
+        return false;
+    }
+    if (sec.has("gear_ratio")) {
+        *err = "gear_ratio is not supported yet (" + s->name + ")";
+        return false;
+    }
+    double steps_per_rotation = (double)(full_steps * microsteps);
+    s->step_dist = s->rotation_distance / steps_per_rotation;
+    if (sec.has("step_pulse_duration"))
+        s->step_pulse_duration = sec.getfloat("step_pulse_duration", 0., 0.,
+                                              .001);
+    // stepper_enable.py
+    std::string en = sec.get("enable_pin", "");
+    if (!en.empty()) {
+        if (!parse_pin(en, true, false, &s->enable_pin, err))
+            return false;
+        s->has_enable = true;
+    }
+    // stepper.py PrinterRail (homing parameters are used by M4)
+    s->endstop_pin = sec.get("endstop_pin", "");
+    s->position_endstop = sec.getfloat("position_endstop", 0.);
+    s->position_min = sec.getfloat("position_min", 0.);
+    s->position_max = sec.getfloat("position_max", 0., NAN, NAN,
+                                   s->position_min);
+    if (!sec.has("position_max"))
+        sec.get("position_max");
+    if (s->position_endstop < s->position_min
+        || s->position_endstop > s->position_max) {
+        *err = "position_endstop in section '" + s->name
+               + "' must be between position_min and position_max";
+        return false;
+    }
+    // stepper.py PrinterRail homing parameters
+    s->homing_speed = sec.getfloat("homing_speed", 5., NAN, NAN, 0.);
+    s->second_homing_speed = sec.getfloat("second_homing_speed",
+                                          s->homing_speed / 2., NAN, NAN, 0.);
+    s->homing_retract_speed = sec.getfloat("homing_retract_speed",
+                                           s->homing_speed, NAN, NAN, 0.);
+    s->homing_retract_dist = sec.getfloat("homing_retract_dist", 5., 0.);
+    if (sec.has("homing_positive_dir")) {
+        s->homing_positive_dir = sec.getboolean("homing_positive_dir", false);
+    } else {
+        double axis_len = s->position_max - s->position_min;
+        if (s->position_endstop <= s->position_min + axis_len / 4.)
+            s->homing_positive_dir = false;
+        else if (s->position_endstop >= s->position_max - axis_len / 4.)
+            s->homing_positive_dir = true;
+        else {
+            *err = "Unable to infer homing_positive_dir in section '"
+                   + s->name + "'";
+            return false;
+        }
+    }
+
+    PrinterStepper *sp = s.get();
+    // Motion objects (MCU_stepper.__init__ / setup_itersolve)
+    sp->se = mq_->allocate_syncemitter(sp->name.c_str(), true);
+    sp->sc = syncemitter_get_stepcompress(sp->se);
+    stepcompress_set_invert_sdir(sp->sc, sp->dir_pin.invert);
+    if (kinematics_ == "corexy" && kin_axis != 'z')
+        sp->kin_sk = corexy_stepper_alloc(kin_axis == 'x' ? '+' : '-');
+    else
+        sp->kin_sk = cartesian_stepper_alloc(kin_axis);
+    sp->oid = mcu_.create_oid();
+    mcu_.register_config_callback([this, sp] { build_stepper_config(*sp); });
+    if (sp->has_enable) {
+        sp->enable_oid = mcu_.create_oid();
+        reserved_move_slots_++; // mcu.request_move_queue_slot()
+        int inv = sp->enable_pin.invert;
+        mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s value=%d"
+                                " default_value=%d max_duration=0",
+                                sp->enable_oid, sp->enable_pin.pin.c_str(),
+                                inv, inv));
+    }
+    steppers_.push_back(std::move(s));
+    return true;
+}
+
+void
+Printer::build_stepper_config(PrinterStepper &s)
+{
+    // stepper.py MCU_stepper._build_config()
+    if (s.step_pulse_duration < 0.)
+        s.step_pulse_duration = .000002;
+    int invert_step = s.step_pin.invert;
+    const MessageParser &mp = mcu_.parser();
+    int64_t ssbe = mp.get_constant_int("STEPPER_STEP_BOTH_EDGE", 0);
+    int64_t sbe = mp.get_constant_int("STEPPER_BOTH_EDGE", 0);
+    int64_t sou = mp.get_constant_int("STEPPER_OPTIMIZED_UNSTEP", 0);
+    bool want_both_edges = s.req_step_both_edge;
+    if (s.step_pulse_duration > MIN_BOTH_EDGE_DURATION)
+        want_both_edges = false;
+    else if (sbe && s.step_pulse_duration > MIN_OPTIMIZED_BOTH_EDGE_DURATION)
+        want_both_edges = false;
+    else if (!sbe && !ssbe)
+        want_both_edges = false;
+    else if (sou)
+        want_both_edges = false;
+    if (want_both_edges) {
+        s.step_both_edge = true;
+        invert_step = -1;
+        if (sbe)
+            s.step_pulse_duration = 0.;
+    }
+    int64_t step_pulse_ticks = mcu_.seconds_to_clock(s.step_pulse_duration);
+    mcu_.add_config_cmd(fmt("config_stepper oid=%d step_pin=%s dir_pin=%s"
+                            " invert_step=%d step_pulse_ticks=%u", s.oid,
+                            s.step_pin.pin.c_str(), s.dir_pin.pin.c_str(),
+                            invert_step, (unsigned)step_pulse_ticks));
+    mcu_.add_config_cmd(fmt("reset_step_clock oid=%d clock=0", s.oid), false,
+                        true);
+    s.reset_cmd_tag = mcu_.command_tag("reset_step_clock oid=%c clock=%u");
+    stepcompress_fill(s.sc, s.oid,
+                      (uint32_t)mcu_.seconds_to_clock(MAX_STEPCOMPRESS_ERROR),
+                      mcu_.command_tag("queue_step oid=%c interval=%u count=%hu"
+                                       " add=%hi"),
+                      mcu_.command_tag("set_next_step_dir oid=%c dir=%c"));
+}
+
+/****************************************************************
+ * Stepper enable (stepper_enable.py)
+ ****************************************************************/
+
+void
+Printer::send_enable(PrinterStepper &s, double print_time, bool on)
+{
+    s.enabled = on;
+    if (!s.has_enable)
+        return;
+    // MCU_digital_out.set_digital()
+    uint64_t clock = (uint64_t)mcu_.print_time_to_clock(print_time);
+    const MsgFormat *f = mcu_.lookup_command(
+        "queue_digital_out oid=%c clock=%u on_ticks=%u");
+    std::vector<uint8_t> cmd;
+    std::string err;
+    if (!f || !mcu_.parser().encode(*f, {s.enable_oid,
+                                         (uint32_t)(clock & 0xffffffff),
+                                         (int)(on ^ s.enable_pin.invert)},
+                                    &cmd, &err))
+        return;
+    if (getenv("KL_TRACE_SD"))
+        fprintf(stderr, "enable %s %d at pt %.3f (est %.3f)\n", s.name.c_str(),
+                (int)on, print_time, mcu_.estimated_print_time(monotonic()));
+    mcu_.serial().raw_send(cmd, s.enable_last_clock, clock, nullptr);
+    s.enable_last_clock = clock;
+}
+
+void
+Printer::check_active(double max_step_gen_time)
+{
+    // stepper.py MCU_stepper._check_active() -> stepper_enable.py
+    // EnableTracking.motor_enable(): a motor is enabled at the time of its
+    // first step (an axis that never moves is never enabled)
+    for (auto &s : steppers_) {
+        if (s->enabled)
+            continue;
+        double pt = itersolve_check_active(s->active_sk(), max_step_gen_time);
+        if (pt == 0.)
+            continue;
+        send_enable(*s, pt, true);
+        if (!tmcs_.empty())
+            tmc_enable_pending_ = true;
+        if (mcu_.is_fileoutput() && !s->phase_known
+            && std::any_of(tmcs_.begin(), tmcs_.end(),
+                           [&s](const std::unique_ptr<Tmc2209> &t) {
+                               return t->stepper_name() == s->name;
+                           })) {
+            // tmc.py _do_enable() (a reactor callback): the first time,
+            // "Pausing toolhead to calculate phase offset" -> wait_moves()
+            s->phase_known = true;
+            batch_callbacks_.push_back([this] { wait_moves(); });
+        }
+    }
+}
+
+void
+Printer::motor_off(std::string *err)
+{
+    (void)err;
+    // stepper_enable.py set_motors_enable(): flush steps so that every
+    // automatic enable is done, then dwell around the disable
+    toolhead_->flush_step_generation();
+    bool any = std::any_of(steppers_.begin(), steppers_.end(),
+                           [](const std::unique_ptr<PrinterStepper> &s) {
+                               return s->enabled;
+                           });
+    if (any) {
+        toolhead_->dwell(DISABLE_STALL_TIME);
+        double pt = toolhead_->get_last_move_time();
+        for (auto &s : steppers_)
+            if (s->enabled)
+                send_enable(*s, pt, false);
+    }
+    for (auto &t : tmcs_)
+        t->do_disable();
+    tmc_initialized_ = false;
+    // kinematics clear_homing_state("xyz")
+    for (auto &l : limits_) {
+        l[0] = 1.;
+        l[1] = -1.;
+    }
+    if (any)
+        toolhead_->dwell(DISABLE_STALL_TIME);
+}
+
+} // namespace kl

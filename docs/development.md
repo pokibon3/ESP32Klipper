@@ -17,7 +17,7 @@
 | `components/chelper/` | chelper（trapq、itersolve、stepcompress、steppersync など）を ESP-IDF と Mac でビルドする移植層 |
 | `components/klippy_lite/` | `toolhead.py` と `motion_queuing.py` の C++ 移植 |
 | `components/mcu_link/` | MCU 通信層。`serialqueue.c` は本家のまま使い、`msgproto.py`・`serialhdl.py`・`clocksync.py`・`mcu.py`（接続と設定送信）を C++ に移植 |
-| `components/klippy/` | printer.cfg の読み込み、G-code、CoreXY/Cartesian、ステッパー有効化、pwm_tool、Input Shaper、TMC2209 |
+| `components/klippy/` | printer.cfg の読み込み、G-code、CoreXY/Cartesian、ステッパー有効化、pwm_tool、Input Shaper、TMC2209。本家のモジュールごとにファイルを分ける（`printer.cpp` は読み込み・接続・ホストのループ、`stepper.cpp`・`output_pin.cpp`・`input_shaper.cpp`・`kinematics.cpp`・`gcode_move.cpp`・`homing.cpp`・`tmc2209.cpp`・`virtual_sdcard.cpp`・`gcode_macro.cpp`・`status.cpp`、タイマーは `timers.cpp`）。機能を足すときも、本家の 1 モジュールを 1 ファイルにする |
 | `components/link_tests/` | M2/M3 の試験本体（Mac と ESP32 で共通） |
 | `components/m1_bench/` | M1 の性能測定 |
 | `apps/link_test/` | M2/M3 試験の ESP-IDF プロジェクト |

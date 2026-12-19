@@ -1,0 +1,297 @@
+// G-code commands for moves: gcode_move.py, toolhead.py (G4, M400,
+// SET_VELOCITY_LIMIT) and force_move.py (SET_KINEMATIC_POSITION).
+//
+// This file may be distributed under the terms of the GNU GPLv3 license.
+
+#include "klippy/printer.hpp"
+#include "printer_internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "klippy_lite/platform.hpp"
+
+namespace kl {
+
+/****************************************************************
+ * G-code commands
+ ****************************************************************/
+
+void
+Printer::register_commands()
+{
+    using namespace std::placeholders;
+    auto reg = [this](const char *name, bool (Printer::*fn)(GCodeCommand &,
+                                                            std::string *)) {
+        gcode_.register_command(name, std::bind(fn, this, _1, _2));
+    };
+    reg("G1", &Printer::cmd_G1);
+    reg("G0", &Printer::cmd_G1);
+    reg("G4", &Printer::cmd_G4);
+    reg("G28", &Printer::cmd_G28);
+    reg("QUERY_ENDSTOPS", &Printer::cmd_QUERY_ENDSTOPS);
+    reg("M119", &Printer::cmd_QUERY_ENDSTOPS);
+    reg("G92", &Printer::cmd_G92);
+    reg("M114", &Printer::cmd_M114);
+    reg("M220", &Printer::cmd_M220);
+    reg("SET_VELOCITY_LIMIT", &Printer::cmd_SET_VELOCITY_LIMIT);
+    reg("SET_KINEMATIC_POSITION", &Printer::cmd_SET_KINEMATIC_POSITION);
+    reg("GET_POSITION", &Printer::cmd_GET_POSITION);
+    gcode_.register_command("G90", [this](GCodeCommand &, std::string *) {
+        gm_.absolute_coord = true;
+        return true;
+    });
+    gcode_.register_command("G91", [this](GCodeCommand &, std::string *) {
+        gm_.absolute_coord = false;
+        return true;
+    });
+    gcode_.register_command("M82", [this](GCodeCommand &, std::string *) {
+        gm_.absolute_extrude = true;
+        return true;
+    });
+    gcode_.register_command("M83", [this](GCodeCommand &, std::string *) {
+        gm_.absolute_extrude = false;
+        return true;
+    });
+    gcode_.register_command("G20", [](GCodeCommand &, std::string *err) {
+        *err = "Machine does not support G20 (inches) command";
+        return false;
+    });
+    gcode_.register_command("G21", [](GCodeCommand &, std::string *) {
+        return true;
+    });
+    gcode_.register_command("M400", [this](GCodeCommand &, std::string *) {
+        wait_moves();
+        return true;
+    });
+    auto m18 = [this](GCodeCommand &, std::string *err) {
+        motor_off(err);
+        return true;
+    };
+    gcode_.register_command("M18", m18);
+    gcode_.register_command("M84", m18);
+    gcode_.register_command("M204", [this](GCodeCommand &g, std::string *err) {
+        double accel;
+        if (g.has("S")) {
+            if (!g.get_float("S", &accel, err, nullptr, NAN, NAN, 0.))
+                return false;
+        } else if (g.has("P") && g.has("T")) {
+            double p, t;
+            if (!g.get_float("P", &p, err, nullptr, NAN, NAN, 0.)
+                || !g.get_float("T", &t, err, nullptr, NAN, NAN, 0.))
+                return false;
+            accel = std::min(p, t);
+        } else {
+            return true;
+        }
+        toolhead_->max_accel = accel;
+        toolhead_->update_limits();
+        return true;
+    });
+    gcode_.register_command("M112", [this](GCodeCommand &, std::string *) {
+        mcu_.emergency_stop();
+        return true;
+    });
+}
+
+bool
+Printer::cmd_G1(GCodeCommand &g, std::string *err)
+{
+    // gcode_move.py cmd_G1()
+    if (!is_ready()) {
+        *err = state_message();
+        return false;
+    }
+    if (!tmc_prepare(err))
+        return false;
+    const char *axes = "XYZ";
+    for (int pos = 0; pos < 3; pos++) {
+        std::string a(1, axes[pos]);
+        if (!g.has(a))
+            continue;
+        double v;
+        if (!g.get_float(a, &v, err)) {
+            *err = "Unable to parse move '" + g.get_commandline() + "'";
+            return false;
+        }
+        if (!gm_.absolute_coord)
+            gm_.last_position[pos] += v;
+        else
+            gm_.last_position[pos] = v + gm_.base_position[pos];
+    }
+    if (g.has("E")) {
+        double v;
+        if (!g.get_float("E", &v, err))
+            return false;
+        double ne = (!gm_.absolute_coord || !gm_.absolute_extrude)
+            ? gm_.last_position[3] + v * gm_.extrude_factor
+            : v * gm_.extrude_factor + gm_.base_position[3];
+        if (ne != gm_.last_position[3]) {
+            *err = "Extrude when no extruder present";
+            return false;
+        }
+    }
+    if (g.has("F")) {
+        double f;
+        if (!g.get_float("F", &f, err))
+            return false;
+        if (f <= 0.) {
+            *err = "Invalid speed in '" + g.get_commandline() + "'";
+            return false;
+        }
+        gm_.speed = f * gm_.speed_factor;
+    }
+    double t0 = monotonic();
+    bool moved = toolhead_->move(gm_.last_position, gm_.speed, err);
+    last_move_submit_ = monotonic();
+    stats_.move_s += last_move_submit_ - t0;
+    if (!moved)
+        return false;
+    throttle();
+    return true;
+}
+
+bool
+Printer::cmd_G4(GCodeCommand &g, std::string *err)
+{
+    double def = 0., p;
+    if (!g.get_float("P", &p, err, &def, 0.))
+        return false;
+    toolhead_->dwell(p / 1000.);
+    throttle();
+    return true;
+}
+
+bool
+Printer::cmd_G92(GCodeCommand &g, std::string *err)
+{
+    const char *axes = "XYZE";
+    bool any = false;
+    for (int pos = 0; pos < 4; pos++) {
+        std::string a(1, axes[pos]);
+        if (!g.has(a))
+            continue;
+        double offset;
+        if (!g.get_float(a, &offset, err))
+            return false;
+        if (pos == 3)
+            offset *= gm_.extrude_factor;
+        gm_.base_position[pos] = gm_.last_position[pos] - offset;
+        any = true;
+    }
+    if (!any)
+        for (int pos = 0; pos < 4; pos++)
+            gm_.base_position[pos] = gm_.last_position[pos];
+    return true;
+}
+
+bool
+Printer::cmd_M114(GCodeCommand &, std::string *)
+{
+    double p[4];
+    for (int i = 0; i < 4; i++)
+        p[i] = gm_.last_position[i] - gm_.base_position[i];
+    gcode_.respond_raw(fmt("X:%.3f Y:%.3f Z:%.3f E:%.3f", p[0], p[1], p[2],
+                           p[3]));
+    return true;
+}
+
+bool
+Printer::cmd_M220(GCodeCommand &g, std::string *err)
+{
+    double def = 100., v;
+    if (!g.get_float("S", &v, err, &def, NAN, NAN, 0.))
+        return false;
+    v /= 60. * 100.;
+    gm_.speed = gm_.speed / gm_.speed_factor * v;
+    gm_.speed_factor = v;
+    return true;
+}
+
+bool
+Printer::cmd_SET_VELOCITY_LIMIT(GCodeCommand &g, std::string *err)
+{
+    ToolHead &th = *toolhead_;
+    double v;
+    if (g.has("VELOCITY")) {
+        if (!g.get_float("VELOCITY", &v, err, nullptr, NAN, NAN, 0.))
+            return false;
+        th.max_velocity = v;
+    }
+    if (g.has("ACCEL")) {
+        if (!g.get_float("ACCEL", &v, err, nullptr, NAN, NAN, 0.))
+            return false;
+        th.max_accel = v;
+    }
+    if (g.has("SQUARE_CORNER_VELOCITY")) {
+        if (!g.get_float("SQUARE_CORNER_VELOCITY", &v, err, nullptr, 0.))
+            return false;
+        th.square_corner_velocity = v;
+    }
+    if (g.has("MINIMUM_CRUISE_RATIO")) {
+        if (!g.get_float("MINIMUM_CRUISE_RATIO", &v, err, nullptr, 0., NAN,
+                         NAN, 1.))
+            return false;
+        th.min_cruise_ratio = v;
+    }
+    th.update_limits();
+    gcode_.respond_info(fmt("max_velocity: %.6f\nmax_accel: %.6f\n"
+                            "minimum_cruise_ratio: %.6f\n"
+                            "square_corner_velocity: %.6f",
+                            th.max_velocity, th.max_accel, th.min_cruise_ratio,
+                            th.square_corner_velocity));
+    return true;
+}
+
+bool
+Printer::cmd_SET_KINEMATIC_POSITION(GCodeCommand &g, std::string *err)
+{
+    // force_move.py
+    toolhead_->get_last_move_time();
+    const double *cur = toolhead_->commanded_pos();
+    double pos[3];
+    const char *axes = "XYZ";
+    for (int i = 0; i < 3; i++)
+        if (!g.get_float(std::string(1, axes[i]), &pos[i], err, &cur[i]))
+            return false;
+    std::string homed;
+    if (!g.get("SET_HOMED", &homed, err, "xyz"))
+        return false;
+    for (auto &c : homed)
+        c = (char)tolower((unsigned char)c);
+    std::string clear;
+    if (!g.get("CLEAR_HOMED", &clear, err, ""))
+        return false;
+    set_position(pos, homed.c_str());
+    for (char c : clear) {
+        int i = tolower((unsigned char)c) - 'x';
+        if (i >= 0 && i < 3) {
+            limits_[i][0] = 1.;
+            limits_[i][1] = -1.;
+        }
+    }
+    return true;
+}
+
+bool
+Printer::cmd_GET_POSITION(GCodeCommand &, std::string *err)
+{
+    toolhead_->get_last_move_time();
+    std::string mcu_pos = "mcu:", stepper_pos = "stepper:";
+    for (auto &s : steppers_) {
+        int64_t p;
+        if (!query_mcu_position(*s, &p, err))
+            return false;
+        mcu_pos += fmt(" %s:%lld", s->name.c_str(), (long long)p);
+        stepper_pos += fmt(" %s:%.6f", s->name.c_str(),
+                           itersolve_get_commanded_pos(s->active_sk()));
+    }
+    const double *c = toolhead_->commanded_pos();
+    gcode_.respond_info(mcu_pos + "\n" + stepper_pos + "\n"
+                        + fmt("toolhead: X:%.6f Y:%.6f Z:%.6f", c[0], c[1],
+                              c[2]));
+    return true;
+}
+
+} // namespace kl

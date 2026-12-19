@@ -6,7 +6,25 @@
 
 #include "klippy/printer.hpp"
 
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+
 namespace kl {
+
+// printf into a std::string (MCU commands, messages)
+inline std::string
+fmt(const char *f, ...) __attribute__((format(printf, 1, 2)));
+inline std::string
+fmt(const char *f, ...)
+{
+    char buf[256];
+    va_list ap;
+    va_start(ap, f);
+    vsnprintf(buf, sizeof(buf), f, ap);
+    va_end(ap);
+    return buf;
+}
 
 struct Printer::OutputPin {
     std::string name;
