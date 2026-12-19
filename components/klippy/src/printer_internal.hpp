@@ -64,6 +64,14 @@ struct Printer::HomingOverride {
     bool in_script = false;
 };
 
+struct Printer::IdleTimeout {
+    double timeout = 600.;
+    JTemplate tmpl;
+    std::string state = "Idle";
+    double last_print_start_systime = 0.;
+    TimerList::Handle timer;
+};
+
 struct Printer::Sdcard {
     std::shared_ptr<FileSystem> fs;
     std::unique_ptr<GcodeFile> file;

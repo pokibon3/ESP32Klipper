@@ -256,9 +256,8 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("steppers", JValue::make_list(st));
         o.set("trapq", JValue::make_list({JValue::str("toolhead")}));
     } else if (name == "idle_timeout") {
-        bool printing = running_cmd_ || (sd_ && sd_->work_active);
-        o.set("state", JValue::str(printing ? "Printing" : "Ready"));
-        o.set("printing_time", num(0.));
+        *out = idle_timeout_status(monotonic());
+        return true;
     } else if (name == "system_stats") {
         o.set("sysload", num(0.));
         o.set("cputime", num(monotonic()));

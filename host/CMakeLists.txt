@@ -55,6 +55,10 @@ target_link_libraries(gcode_parse_test PRIVATE klippy)
 add_executable(timer_test timer_test.cpp)
 target_link_libraries(timer_test PRIVATE klippy)
 
+# idle_timeout.py on the simulated MCU
+add_executable(idle_timeout_test idle_timeout_test.cpp)
+target_link_libraries(idle_timeout_test PRIVATE link_tests)
+
 # M4: SD card print with pause/resume/cancel
 add_executable(m4_sdcard_test m4_sdcard_test.cpp)
 target_compile_options(m4_sdcard_test PRIVATE -O2 -ffp-contract=off)

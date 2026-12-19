@@ -535,8 +535,11 @@ ToolHead::calc_print_time()
     double min_print_time = std::max(est_print_time + BUFFER_TIME_START,
                                      kin_time);
     trace("calc", est_print_time, print_time_, min_print_time);
-    if (min_print_time > print_time_)
+    if (min_print_time > print_time_) {
         print_time_ = min_print_time;
+        if (sync_print_time)
+            sync_print_time(est_print_time, print_time_);
+    }
 }
 
 void

@@ -102,7 +102,7 @@ gcode:
 | | `SAVE_CONFIG` | ○ | × | |
 | ファイル印刷 | `[virtual_sdcard]`（M20〜M27、`SDCARD_PRINT_FILE`） | ○ | ○ | |
 | | `[pause_resume]`、`[print_stats]`、`CANCEL_PRINT` | ○ | ○ | |
-| | `[idle_timeout]`（待機が続くとモーターを止める） | ○ | × | 状態の問い合わせにだけ答える |
+| | `[idle_timeout]`（待機が続くとモーターを止める） | ○ | ○ | 本家と同じく常に有効（既定 600 秒で `M84`）。`SET_IDLE_TIMEOUT` |
 | Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。温度・Web カメラ・更新管理は空の結果 |
 | | Mainsail | ○ | ○ | ESP32-S3 のボード |
 | | 本体の画面 | △ | ○ | 本家は `[display]` の LCD か別の KlipperScreen。ここはタッチ画面（CYD、CoreS3、JC3248W535）と AtomS3R の画面 |

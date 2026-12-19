@@ -238,6 +238,10 @@ public:
     std::function<bool(Move &, std::string *)> check_move;
     // Replacement for mcu.estimated_print_time(reactor.monotonic())
     std::function<double()> estimated_print_time = [] { return 0.; };
+    // "toolhead:sync_print_time" event (idle_timeout): print_time was
+    // moved forward to restart from idle
+    std::function<void(double est_print_time, double print_time)>
+        sync_print_time;
 
 private:
     enum class QueuingState { Main, NeedPrime, Priming };

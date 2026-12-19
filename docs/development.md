@@ -306,7 +306,9 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 
 `Printer::timers()` は本家の `reactor.py` のタイマーと同じ使い方ができる（`register_timer` / `update_timer` / `unregister_timer` / `register_callback`、`components/klippy/include/klippy/timers.hpp`）。コールバックは現在の時刻を受け取り、次に動く時刻（止めるなら `TimerList::NEVER`）を返す。動くのは `service()` の中（コマンドが MCU を待っている間も）と、バッチモードの `batch_pass()` の中。本家と同じく、登録した順に動き、動いている最中に登録したタイマーは次の回から動く。
 
-本家と違い、コールバックの中で待つ（`service()` を呼ぶ）と、その間ほかのタイマーは動かない（greenlet がないため）。コールバックは処理をしてすぐ戻り、G-code を動かすときは `submit_script()` で G-code の列に入れる。今の利用者は、状態のコピー（`snapshot()`、0.2 秒ごと）だけ。`[idle_timeout]`、`[delayed_gcode]`、ヒーターの制御が次に使う。
+本家と違い、コールバックの中で待つ（`service()` を呼ぶ）と、その間ほかのタイマーは動かない（greenlet がないため）。コールバックは処理をしてすぐ戻り、G-code を動かすときは `submit_script()` で G-code の列に入れる。今の利用者は、状態のコピー（`snapshot()`、0.2 秒ごと）と `[idle_timeout]`（`idle_timeout.cpp`）。`[delayed_gcode]`、ヒーターの制御が次に使う。
+
+`[idle_timeout]` は本家と同じく、設定に書かなくても常に有効（既定 600 秒、`M84`）。状態は Idle → Printing（ToolHead が止まった状態から動き出したとき）→ Ready（動き終わって 0.5 秒）→ Idle（`timeout` 秒たって G-code を実行）と移る。G-code の実行中（MCU を待つ間も含む）は待つ。仮想 MCU での試験は `./build/host/idle_timeout_test`。
 
 ```sh
 ./build/host/timer_test

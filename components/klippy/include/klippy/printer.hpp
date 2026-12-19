@@ -275,6 +275,7 @@ private:
     struct OutputPin;
     struct Macro;
     struct HomingOverride;
+    struct IdleTimeout;
 
     struct ShaperParams {
         std::string type;
@@ -320,6 +321,15 @@ private:
                      double speed, bool check_triggered, bool *no_movement,
                      std::string *err);
     void invoke_shutdown(const std::string &msg);
+    // idle_timeout.py (idle_timeout.cpp)
+    bool load_idle_timeout(std::set<std::string> *handled, std::string *err);
+    void idle_timeout_ready();
+    void idle_sync_print_time(double curtime, double print_time,
+                              double est_print_time);
+    double idle_transition_idle_state(double eventtime);
+    double idle_check_idle_timeout(double eventtime);
+    double idle_timeout_handler(double eventtime);
+    JValue idle_timeout_status(double eventtime);
     void set_position(const double pos[3], const char *homing_axes);
 
     // G-code handlers (gcode_move.py, toolhead.py, stepper_enable.py ...)
@@ -350,6 +360,7 @@ private:
     std::vector<std::unique_ptr<McuEndstop>> endstops_;
     std::vector<std::unique_ptr<Macro>> macros_;
     std::unique_ptr<HomingOverride> homing_override_;
+    std::unique_ptr<IdleTimeout> idle_;
     std::unique_ptr<Sdcard> sd_;
     std::unique_ptr<PrintStats> pstats_;
     bool has_pause_resume_ = false;

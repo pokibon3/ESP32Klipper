@@ -280,6 +280,8 @@ Printer::load_config(const std::string &text, std::string *err,
     debug_stage("endstops, G-code commands");
     if (!load_macros(&handled, err))
         return false;
+    if (!load_idle_timeout(&handled, err))
+        return false;
     debug_stage("gcode_macro, homing_override");
     for (auto &t : tmcs_)
         t->register_commands(gcode_, [this] {
@@ -383,6 +385,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     debug_stage("TMC init");
     shutdown_msg_.clear();
     ready_ = true;
+    idle_timeout_ready();
     // Keep step flushing and clock sync going while this task waits for
     // MCU responses (queries, TMC register access)
     mcu_.serial().set_wait_hook([this] {
@@ -419,6 +422,7 @@ Printer::connect_file(const std::string &out_path,
     mq_->can_pause = false;
     shutdown_msg_.clear();
     ready_ = true;
+    idle_timeout_ready();
     return true;
 }
 
