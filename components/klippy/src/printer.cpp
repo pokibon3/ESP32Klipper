@@ -66,6 +66,13 @@ Printer::status_object(const std::string &name)
         d.dict->set("speed", JValue::number(gm_.speed / gm_.speed_factor));
         return d;
     }
+    for (auto &s : servos_)
+        if (name == "servo " + s->name) {
+            // PrinterServo.get_status()
+            JValue d = JValue::make_dict();
+            d.dict->set("value", JValue::number(s->pin->last_value));
+            return d;
+        }
     if (name == "fan" && fan_) {
         // Fan.get_status() (no tachometer: rpm None)
         JValue d = JValue::make_dict();
@@ -327,6 +334,8 @@ Printer::load_config(const std::string &text, std::string *err,
     if (!load_gcode_arcs(&handled, err))
         return false;
     if (!load_fan(&handled, err))
+        return false;
+    if (!load_servos(&handled, err))
         return false;
     if (!load_display_status(&handled, err) || !load_respond(&handled, err))
         return false;

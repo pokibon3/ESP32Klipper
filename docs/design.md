@@ -408,10 +408,10 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 | 優先度 | セクション | 状況（2026-11-13） |
 | --- | --- | --- |
 | 必須 | `[mcu]`、`[printer]`（corexy 先行、cartesian は後）、`[stepper_x]`・`[stepper_y]`・`[stepper_z]`、`[tmc2209 stepper_*]`（`diag_pin`、`driver_SGTHRS` を含む）、`[homing_override]`、`[virtual_sdcard]`、`[input_shaper]` | 実装済み（corexy、cartesian とも） |
-| ペン用 | `[pwm_tool]`（ソレノイド、既存機で使用）、`[output_pin]`、`[servo]`（代替）、`[gcode_macro]` | `[servo]` 以外は実装済み。`[servo]` は未実装 |
-| Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | `[pause_resume]`・`[idle_timeout]` は実装済み。`display_status` は状態オブジェクトだけ返す。`[respond]` は未実装 |
-| 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | 未実装（警告して読み飛ばす） |
-| あると便利 | `[fan]`（実装済み）、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[delayed_gcode]`、`[save_variables]` | 未実装（警告して読み飛ばす） |
+| ペン用 | `[pwm_tool]`（ソレノイド、既存機で使用）、`[output_pin]`、`[servo]`（代替）、`[gcode_macro]` | 実装済み（`[servo]` は 2026-12-19） |
+| Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | 実装済み（`[display_status]` と `[respond]` は 2026-12-19） |
+| 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | `[gcode_arcs]` は実装済み（2026-12-19）。`[neopixel]` は未実装（警告して読み飛ばす） |
+| あると便利 | `[fan]`、`[delayed_gcode]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[save_variables]` | `[fan]`・`[delayed_gcode]` は実装済み（2026-12-19）。ほかは未実装（警告して読み飛ばす） |
 | 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす |
 
 **パーサ仕様**

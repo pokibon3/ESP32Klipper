@@ -9,6 +9,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace kl {
@@ -38,6 +39,7 @@ struct Printer::OutputPin {
     double last_print_time = 0.;
     uint64_t last_clock = 0;
     int64_t last_pwm = 0, default_value = 0;
+    double mcu_last_value = 0.; // MCU_pwm._last_value (after invert)
     double pwm_max = 0.;
     int32_t set_cmd_tag = -1;
     const char *set_cmd = nullptr; // its format
@@ -61,6 +63,16 @@ struct Printer::OutputPin {
         last_value = value;
         return NORMAL;
     }
+};
+
+// servo.py PrinterServo ([servo <name>]); pin->last_value is its value
+struct Printer::Servo {
+    std::string name;
+    std::unique_ptr<Printer::OutputPin> pin;
+    double min_width = .001, max_width = .002, max_angle = 180.;
+    double angle_to_width = 0., width_to_value = 0.;
+    double pwm_from_angle(double angle) const;
+    double pwm_from_pulse_width(double width) const;
 };
 
 // fan.py Fan ([fan] = PrinterFan)

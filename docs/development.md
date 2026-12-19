@@ -338,3 +338,9 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 `[fan]` が無いときの M104・M140・M106・M107 は本家の `cmd_default` に合わせた。M104 S0、M140 S0、M107、M106 S0 は何もせず、それ以外は「Unknown command」と返す（バッチモードの M106 は本家と同じく何もしない）。
 
 本家との比較（`tools/klipper_ref/cases/`）：`fan.cfg`（ソフトウェア PWM）と `fan_hw.cfg`（ハードウェア PWM、有効化ピン、`max_power`、`off_below`、`kick_start_time`、`shutdown_speed`）で `fan.gcode`・`fan_end.gcode`、`fan_hw.cfg` で `hwpin.gcode`（`[output_pin]` のハードウェア PWM）、`messages.cfg` で `nofan.gcode`。すべて一致する。
+
+## サーボ（`[servo]`、2026-12-19）
+
+本家の `servo.py` を `servo.cpp` に移した。周期 20ms のソフトウェア PWM で、`SET_SERVO SERVO=<名前> ANGLE=<角度>`（または `WIDTH=<秒>`）を `[output_pin]` と同じ要求の列に入れる。新しいパルス幅は、本家と同じく次の PWM の周期の頭から始める（`MCU_pwm.next_aligned_print_time()`。周期の途中で変えるとパルスが欠けるため）。間に合わないときは本家と同じく「やり直す」を返し、次の周期まで待つ。状態は `servo <名前>`（`value`）。
+
+本家との比較：`tools/klipper_ref/cases/servo.cfg` で `servo.gcode`（角度・幅・範囲外・同じ値・続けての指定・パルス停止、反転ピンと `initial_angle`）と `servo_error.gcode`。どちらも一致する。

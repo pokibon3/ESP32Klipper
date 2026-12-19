@@ -212,6 +212,7 @@ Printer::output_pin_send(OutputPin &p, double print_time, double value)
     uint64_t minclock = p.last_clock;
     p.last_clock = clock;
     p.last_pwm = out;
+    p.mcu_last_value = v;
     if (p.direct_send) {
         const MsgFormat *f = mcu_.lookup_command(p.set_cmd);
         std::vector<uint8_t> cmd;

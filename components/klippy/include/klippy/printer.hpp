@@ -278,6 +278,7 @@ private:
     struct IdleTimeout;
     struct DelayedGcode;
     struct Fan;
+    struct Servo;
     struct DisplayStatus;
 
     struct ShaperParams {
@@ -298,6 +299,11 @@ private:
     void output_pin_queue_gcode_request(OutputPin &p, double value);
     void output_pin_async_request(OutputPin &p, double value,
                                   double print_time);
+    // MCU_pwm.next_aligned_print_time()
+    double output_pin_aligned_time(OutputPin &p, double print_time,
+                                   double allow_early);
+    // servo.py (servo.cpp)
+    bool load_servos(std::set<std::string> *handled, std::string *err);
     // fan.py (fan.cpp)
     bool load_fan(std::set<std::string> *handled, std::string *err);
     int fan_apply_speed(double print_time, double value,
@@ -388,6 +394,7 @@ private:
     // Pins of [fan] (not [output_pin]: no SET_PIN, no status object)
     std::vector<std::unique_ptr<OutputPin>> fan_pins_;
     std::unique_ptr<Fan> fan_;
+    std::vector<std::unique_ptr<Servo>> servos_;
     std::vector<std::unique_ptr<Tmc2209>> tmcs_;
     std::vector<std::unique_ptr<McuEndstop>> endstops_;
     std::vector<std::unique_ptr<Macro>> macros_;
