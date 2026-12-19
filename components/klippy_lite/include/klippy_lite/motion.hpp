@@ -104,6 +104,10 @@ public:
     // (clock sync) running" for the given seconds.
     std::function<double()> estimated_print_time;
     std::function<void(double)> pause;
+    // motion_queuing.py can_pause: false in batch mode (mcu
+    // is_fileoutput()): never wait for the MCU, and flush with
+    // _flush_handler_debug()
+    bool can_pause = true;
 
     double last_flush_time() const { return last_flush_time_; }
     double last_step_gen_time() const { return last_step_gen_time_; }

@@ -41,6 +41,7 @@ public:
     bool reg_write(int addr, int reg, uint32_t val, std::string *err);
     const std::string &rx_pin() const { return rx_pin_; }
     const std::string &tx_pin() const { return tx_pin_; }
+    bool is_fileoutput() const; // batch mode (Mcu::connect_file)
 
 private:
     bool send(const std::vector<uint8_t> &data, int read_len,

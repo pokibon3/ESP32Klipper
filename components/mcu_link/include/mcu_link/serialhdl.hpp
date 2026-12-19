@@ -38,6 +38,10 @@ public:
     // Start a session on an open, non-blocking serial fd and download the
     // data dictionary ("u" = uart/pty).  Returns false on timeout.
     bool connect_fd(int fd, std::string *err, double timeout = 5.);
+    // serialhdl.connect_file(): batch mode.  Messages are written to fd
+    // (a file) and nothing is read back; json is the MCU data dictionary
+    // (klipper.dict, uncompressed).
+    bool connect_file(int fd, const std::string &json, std::string *err);
     void disconnect();
     bool connected() const { return sq_ != nullptr; }
 

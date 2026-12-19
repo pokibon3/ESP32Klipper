@@ -179,6 +179,14 @@ public:
     // Connect to the MCU (port from the caller; [mcu] serial is a Linux
     // path) and send the configuration.  Ends in the "ready" state.
     bool connect(const std::string &port, int baud, std::string *err);
+    // Batch mode (klippy.py -o <out_path> -d <dict_path>): write the MCU
+    // commands to a file, as Klipper does, to compare the two
+    // (tools/klipper_ref).  Ends in the "ready" state.
+    bool connect_file(const std::string &out_path,
+                      const std::string &dict_path, std::string *err);
+    // gcode.py request_restart('exit') at the end of a batch run: motors
+    // off, then flush everything
+    void finish_batch();
     // [mcu] serial / baud from printer.cfg (ESP32: "uart:<n>:<tx>:<rx>")
     const std::string &mcu_serial() const { return mcu_serial_; }
     int mcu_baud() const { return mcu_baud_; }

@@ -214,6 +214,12 @@ TmcUartBus::build_config()
 }
 
 bool
+TmcUartBus::is_fileoutput() const
+{
+    return mcu_.is_fileoutput();
+}
+
+bool
 TmcUartBus::send(const std::vector<uint8_t> &data, int read_len,
                  std::string *out, std::string *err)
 {
@@ -475,6 +481,10 @@ Tmc2209::get_register(const std::string &reg_name, uint32_t *val,
     // tmc_uart.py MCU_TMC_uart._do_get_register(): up to 5 tries
     std::lock_guard<std::recursive_mutex> g(reg_lock_);
     int reg = REGISTERS.at(reg_name);
+    if (bus_->is_fileoutput()) {
+        *val = 0; // batch mode: {'data': 0}
+        return true;
+    }
     std::string e;
     for (int retry = 0; retry < 5; retry++)
         if (bus_->reg_read(addr_, reg, val, &e))
@@ -491,6 +501,8 @@ Tmc2209::set_register(const std::string &reg_name, uint32_t val,
     // MCU_TMC_uart.set_register(): write, then confirm IFCNT advanced
     std::lock_guard<std::recursive_mutex> g(reg_lock_);
     int reg = REGISTERS.at(reg_name);
+    if (bus_->is_fileoutput())
+        return true; // batch mode: not sent
     for (int retry = 0; retry < 5; retry++) {
         uint32_t v;
         if (ifcnt_ < 0) {

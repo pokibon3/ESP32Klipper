@@ -10,6 +10,8 @@
 
 #include "mcu_link/serialhdl.hpp"
 
+#include "chelper_api.h"
+
 namespace kl {
 
 static constexpr double RTT_AGE = .000010 / (60. * 60.);
@@ -50,6 +52,26 @@ ClockSync::connect(SerialHdl &serial, std::string *err)
     serial.register_response("clock", -1,
                              [this](const MsgParams &p) { handle_clock(p); });
     next_query_time_ = 0.;
+    return true;
+}
+
+bool
+ClockSync::connect_file(SerialHdl &serial, std::string *err)
+{
+    mcu_freq_ = serial.parser().get_constant_float("CLOCK_FREQ");
+    if (mcu_freq_ <= 0.) {
+        if (err)
+            *err = "MCU data dictionary has no CLOCK_FREQ";
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        est_time_ = 0.;
+        est_clock_ = 0.;
+        est_freq_ = mcu_freq_;
+    }
+    // Send everything at once (pace=False)
+    serial.set_clock_est(1000000000000., get_monotonic(), 0);
     return true;
 }
 

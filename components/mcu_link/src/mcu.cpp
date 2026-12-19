@@ -5,6 +5,8 @@
 #include "mcu_link/mcu.hpp"
 
 #include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "chelper_api.h"
 
@@ -176,9 +178,55 @@ Mcu::connect(const std::string &port, int baud, std::string *err)
     return true;
 }
 
+bool
+Mcu::connect_file(const std::string &out_path, const std::string &dict_path,
+                  std::string *err)
+{
+    FILE *df = fopen(dict_path.c_str(), "rb");
+    if (!df) {
+        if (err)
+            *err = "Unable to open " + dict_path;
+        return false;
+    }
+    std::string json;
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), df)) > 0)
+        json.append(buf, n);
+    fclose(df);
+    fd_ = open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd_ < 0) {
+        if (err)
+            *err = "Unable to open " + out_path;
+        return false;
+    }
+    fileoutput_ = true;
+    if (!serial_.connect_file(fd_, json, err)
+        || !clocksync_.connect_file(serial_, err)) {
+        disconnect();
+        return false;
+    }
+    // mcu.py _send_get_config(): {'is_config': 0, 'move_count': 500}
+    finalize_config();
+    std::vector<std::string> cmds = config_cmds_;
+    cmds.insert(cmds.end(), init_cmds_.begin(), init_cmds_.end());
+    for (const auto &c : cmds) {
+        std::string e;
+        if (!serial_.send(c, &e)) {
+            if (err)
+                *err = "MCU '" + name_ + "': " + e + " (" + c + ")";
+            return false;
+        }
+    }
+    move_count_ = 500;
+    return true;
+}
+
 void
 Mcu::tick(double eventtime)
 {
+    if (fileoutput_)
+        return;
     clocksync_.tick(eventtime);
     if (dump_pending_.exchange(false))
         fprintf(stderr, "%s\n%s", clocksync_.dump_debug().c_str(),
@@ -212,7 +260,10 @@ Mcu::disconnect()
 {
     serial_.disconnect();
     if (fd_ >= 0) {
-        mcu_close_serial(fd_);
+        if (fileoutput_)
+            close(fd_);
+        else
+            mcu_close_serial(fd_);
         fd_ = -1;
     }
 }

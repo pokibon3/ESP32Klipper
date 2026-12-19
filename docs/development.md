@@ -264,4 +264,36 @@ Mac 版のハッシュ：x1 shaper なし `46da49023c004e7e`、x1 ZV `8b34bf312c
 - `G01` などのマクロ展開（Jinja2）。M1 では `G01` を `G1` として直接処理している。Jinja2 を実装した後に追加で測る。
 - 原点復帰（センサレス）の動作。`G28` は位置の設定で置き換えている。
 - 実際の UART 送信、クロック同期、SD カードからの読み込み。
-- 本物の Klipper の出力との突き合わせ。Mac 版と ESP32 版が一致することは確かめられるが、Klipper 本体（Python）と同じ結果になるかは、Klipper のバッチモードとの比較を別途行う。
+- 本物の Klipper の出力との突き合わせ。Mac 版と ESP32 版が一致することは確かめられるが、Klipper 本体（Python）と同じ結果になるかは、Klipper のバッチモードとの比較を別途行う（2026-12-19 に「本家 Klipper との突き合わせ」の道具を作った）。
+
+## 本家 Klipper との突き合わせ（2026-12-19）
+
+3D プリンタ対応（`docs/design.md` 第 14 章）の準備として、同じ printer.cfg と G-code から、本家 Klipper とこのホストが MCU に送る命令を比べる道具を作った。どちらもバッチモード（`klippy.py -i <G-code> -o <出力> -d <辞書>`）で動かすので、MCU も SKR Pico もいらない。
+
+```sh
+python3 tools/sim_mcu/build.py            # build/sim_mcu/klipper.dict（MCU の辞書）
+ninja -C build/host batch_host
+python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/square.gcode
+```
+
+- `tools/klipper_ref/klipper_batch.py`：本家（`third_party/klipper`、無改造）をバッチモードで動かし、`parsedump.py` で 1 行 1 命令の文字にする。初回は `build/klippy_env` に Python の部品（cffi、greenlet、jinja2 など）を入れ、`klippy/chelper/c_helper.so` を Mac のコンパイラでビルドする（本家のビルドは GCC 専用のオプションと Linux のヘッダを使うので、`tools/klipper_ref/shim/` と `components/mcu_link/port/` で代える）
+- `host/batch_host.cpp`：このホストのバッチモード。`Printer::connect_file()` で MCU の代わりにファイルに書く。バッファの設定は本家の値（ESP32 のメモリ節約はしない）
+- `tools/klipper_ref/compare.py`：両方を動かして比べる。オブジェクトの番号（oid）の振り方が両者で違うので、ピンなどから付けた名前に置き換え、設定は集合として、その後はオブジェクトごとに順番どおりに比べる（オブジェクトの間の順番は、いつ送り出すかで変わるので比べない）
+
+バッチモードの動きは本家に合わせた（`mcu.py` などの `is_fileoutput()` の分岐）：
+
+| 項目 | バッチモードでの動き |
+| --- | --- |
+| MCU の推定時刻 | 常に 0（`dummy_estimated_print_time`）。そのため出力は毎回同じになる |
+| 待ち | しない（`can_pause = False`）。送り出しは `_flush_handler_debug()` と同じ |
+| 問い合わせ | ステッパー位置の問い合わせ、TMC のレジスタの読み書き（読みは 0）、原点復帰の後の trsync の問い合わせはしない |
+| 原点復帰 | 移動を最後まで行い、移動の終わりを検出の時刻とする |
+| 最後 | モーターを切り、0.5 秒待って、全部を送り出す（`request_restart('exit')`） |
+| 先読みの準備（priming） | 本家は実時間のタイマーで決めるので、こちらでは使わない（入力の速さで結果が変わらないように） |
+
+**最初の結果（`square.gcode`、AtomS3R の printer.cfg）**：一致しなかった。違いは次の 3 つで、3D プリンタ対応の前に直す。
+
+1. `[output_pin FAN]`（`pwm` なし）を、本家はオン・オフの出力にするが、こちらは PWM（`set_digital_out_pwm_cycle`）にしている
+2. モーターの有効化：本家は動くステッパーだけを、その動き出しの直前に有効にする。こちらは全部（使わない Z も）を最初の移動の時刻に有効にしている
+3. 最初の原点復帰が、本家より約 0.25 秒遅れて始まる（そこから後の移動はすべて同じ量だけずれる。ステップの間隔そのものは一致している）
+

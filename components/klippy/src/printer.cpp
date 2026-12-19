@@ -836,6 +836,39 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     return true;
 }
 
+bool
+Printer::connect_file(const std::string &out_path,
+                      const std::string &dict_path, std::string *err)
+{
+    if (!toolhead_) {
+        *err = "No configuration loaded";
+        return false;
+    }
+    if (!mcu_.connect_file(out_path, dict_path, err))
+        return false;
+    int move_count = mcu_.move_count() - reserved_move_slots_;
+    mq_->setup_mcu_movequeue(move_count, mcu_.mcu_freq(),
+                             mcu_.serial().get_serialqueue());
+    // toolhead / motion_queuing: can_pause = False.  No position query
+    // (stepper.py) and no TMC register access (tmc_uart.py) in batch mode.
+    mq_->can_pause = false;
+    shutdown_msg_.clear();
+    ready_ = true;
+    return true;
+}
+
+void
+Printer::finish_batch()
+{
+    // gcode.py request_restart(): "gcode:request_restart" (stepper_enable
+    // motor_off), dwell 0.5 s, wait_moves()
+    std::string err;
+    motor_off(&err);
+    toolhead_->dwell(0.500);
+    wait_moves();
+    fprintf(stderr, "Exiting (print time %.3fs)\n", toolhead_->print_time());
+}
+
 void
 Printer::invoke_shutdown(const std::string &msg)
 {
@@ -938,7 +971,10 @@ Printer::service()
     // for a pause starved the MCU when the input is steady but slower than
     // the motion (fast plotting of short segments): the moves were held
     // until the queue had run dry -> "Timer too close".
-    if (!toolhead_->lookahead_empty() && !toolhead_->in_main_state()) {
+    // (Batch mode: Klipper's priming timer runs in real time; here the
+    // lookahead is left to fill so that runs are repeatable)
+    if (!toolhead_->lookahead_empty() && !toolhead_->in_main_state()
+        && !mcu_.is_fileoutput()) {
         if (priming_start_ < 0.)
             priming_start_ = now;
         if (now - last_move_submit_ > PRIMING_CMD_TIME
@@ -1036,6 +1072,10 @@ void
 Printer::throttle()
 {
     // toolhead._check_pause(): don't run too far ahead of the MCU
+    if (mcu_.is_fileoutput()) {
+        service();
+        return;
+    }
     for (;;) {
         service();
         double est = mcu_.estimated_print_time(monotonic());
@@ -1074,6 +1114,10 @@ void
 Printer::wait_moves()
 {
     toolhead_->flush_lookahead();
+    if (mcu_.is_fileoutput()) {
+        service();
+        return;
+    }
     while (ready_
            && toolhead_->print_time() >= mcu_.estimated_print_time(monotonic())) {
         service();

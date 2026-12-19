@@ -40,6 +40,13 @@ public:
     // --- connection ---
     // identify + clock sync + send config.  Blocks a few seconds.
     bool connect(const std::string &port, int baud, std::string *err);
+    // Batch mode (klippy -o <out> -d <dict>, mcu.py _attach_file()): write
+    // the commands to the file out_path instead of an MCU.  dict_path is
+    // the MCU's data dictionary (klipper.dict).  Nothing is read back:
+    // queries get dummy responses and the MCU clock stays at 0.
+    bool connect_file(const std::string &out_path,
+                      const std::string &dict_path, std::string *err);
+    bool is_fileoutput() const { return fileoutput_; }
     void disconnect();
     // Call regularly (every ~100 ms) from the host loop: clock queries
     // and communication timeout detection.
@@ -61,7 +68,8 @@ public:
         return clocksync_.print_time_to_clock(pt);
     }
     double estimated_print_time(double eventtime) const {
-        return clocksync_.estimated_print_time(eventtime);
+        // mcu.py: dummy_estimated_print_time() in batch mode
+        return fileoutput_ ? 0. : clocksync_.estimated_print_time(eventtime);
     }
     bool is_shutdown() const { return is_shutdown_; }
     const std::string &shutdown_msg() const { return shutdown_msg_; }
@@ -96,6 +104,7 @@ private:
     std::string shutdown_msg_;
     std::function<void(const std::string &)> shutdown_cb_;
     bool is_timeout_ = false;
+    bool fileoutput_ = false;
 };
 
 // Diagnostics: called with a stage name at points of the connect sequence

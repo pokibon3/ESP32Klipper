@@ -19,6 +19,8 @@ public:
     // Initial sync (blocks ~0.4 s).  Afterwards call tick() periodically
     // (about once a second) from the host's main loop.
     bool connect(SerialHdl &serial, std::string *err);
+    // clocksync.connect_file(): batch mode, no queries (clock 0 at time 0)
+    bool connect_file(SerialHdl &serial, std::string *err);
     // Send a get_clock query if one is due (clocksync._get_clock_event)
     void tick(double eventtime);
 

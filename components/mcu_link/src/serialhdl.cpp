@@ -156,6 +156,28 @@ SerialHdl::get_identify_data(std::string *data, std::string *err,
     return false;
 }
 
+bool
+SerialHdl::connect_file(int fd, const std::string &json, std::string *err)
+{
+    disconnect();
+    MessageParser np;
+    if (!np.process_identify(json, err))
+        return false;
+    {
+        std::lock_guard<std::recursive_mutex> g(handlers_lock_);
+        parser_ = std::move(np);
+    }
+    char sqname[16] = {};
+    snprintf(sqname, sizeof(sqname), "serialq %s", name_.c_str());
+    sq_ = serialqueue_alloc(fd, 'f', 0, sqname);
+    if (!sq_) {
+        if (err)
+            *err = "serialqueue_alloc failed";
+        return false;
+    }
+    return true;
+}
+
 void
 SerialHdl::disconnect()
 {

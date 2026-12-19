@@ -67,3 +67,9 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../components/moonraker moonraker)
 add_executable(moonraker_host moonraker_host.cpp)
 target_compile_options(moonraker_host PRIVATE -O2 -ffp-contract=off)
 target_link_libraries(moonraker_host PRIVATE moonraker link_tests)
+
+# Batch mode (klippy.py -o): MCU commands to a file, to compare with
+# upstream Klipper (tools/klipper_ref/compare.py)
+add_executable(batch_host batch_host.cpp)
+target_compile_options(batch_host PRIVATE -O2 -ffp-contract=off)
+target_link_libraries(batch_host PRIVATE klippy)

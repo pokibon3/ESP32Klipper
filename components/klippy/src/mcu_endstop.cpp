@@ -163,7 +163,8 @@ McuEndstop::home_wait(double home_end_time,
     // TriggerDispatch.wait_end(): trigger "past end time" once the MCU
     // reports a clock after the end of the move, then wait
     home_end_clock_ = mcu_.print_time_to_clock(home_end_time);
-    while (state_ == 0 && !mcu_.is_shutdown())
+    // Batch mode: wait_end() completes at once
+    while (state_ == 0 && !mcu_.is_shutdown() && !mcu_.is_fileoutput())
         pause(0.005);
     send("endstop_home oid=%c clock=%u sample_ticks=%u sample_count=%c"
          " rest_ticks=%u pin_value=%c trsync_oid=%c trigger_reason=%c",
@@ -171,6 +172,12 @@ McuEndstop::home_wait(double home_end_time,
     // TriggerDispatch.stop() -> MCU_trsync.stop()
     trdispatch_stop(td_);
     mcu_.serial().register_response("trsync_state", trsync_oid_, nullptr);
+    if (mcu_.is_fileoutput()) {
+        // MCU_trsync.stop() returns REASON_ENDSTOP_HIT before the query and
+        // note_homing_end(); MCU_endstop.home_wait() returns home_end_time
+        *trigger_time = home_end_time;
+        return true;
+    }
     std::vector<uint8_t> cmd;
     const MsgFormat *f = mcu_.lookup_command("trsync_trigger oid=%c reason=%c",
                                              err);

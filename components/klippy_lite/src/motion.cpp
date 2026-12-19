@@ -175,7 +175,7 @@ MotionQueuing::flush_all_steps()
 void
 MotionQueuing::await_flush_time(double want_flush_time)
 {
-    if (!pause || !estimated_print_time)
+    if (!pause || !estimated_print_time || !can_pause)
         return;
     for (;;) {
         if (last_flush_time_ >= want_flush_time)
@@ -201,7 +201,7 @@ MotionQueuing::drip_update_time(double start_time, double end_time,
     while (flush_time < end_time) {
         if (triggered())
             break;
-        if (estimated_print_time && pause) {
+        if (estimated_print_time && pause && can_pause) {
             double wait_time = flush_time - estimated_print_time() - DRIP_TIME;
             if (wait_time > 0.) {
                 // Pause before sending more steps (wake early on trigger)
@@ -227,6 +227,23 @@ bool
 MotionQueuing::flush_handler(double est_print_time)
 {
     double prev_flush = last_flush_time_, prev_sg = last_step_gen_time_;
+    if (!can_pause) {
+        // _flush_handler_debug(): batch mode flushes up to 1.5 s before
+        // the last queued activity, in fixed batches
+        double faux_time = need_flush_time_ - 1.5;
+        double batch_time = BGFLUSH_SG_HIGH_TIME - BGFLUSH_SG_LOW_TIME;
+        int flush_count = 0;
+        while (last_step_gen_time_ < faux_time && !failed_) {
+            double target = last_step_gen_time_ + batch_time;
+            if (flush_count > 100 && faux_time > target)
+                target += (int)((faux_time - target) / batch_time) * batch_time;
+            advance_flush_time(0., target);
+            flush_count++;
+        }
+        if (!flush_count && !failed_)
+            advance_flush_time(need_flush_time_ + BGFLUSH_EXTRA_TIME);
+        return last_flush_time_ != prev_flush || last_step_gen_time_ != prev_sg;
+    }
     double aggr_sg_time = need_step_gen_time_ - 2. * kin_flush_delay_;
     if (last_step_gen_time_ < aggr_sg_time) {
         // Actively stepping - want more aggressive flushing
