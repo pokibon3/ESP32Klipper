@@ -356,14 +356,27 @@ GCodeDispatch::register_mux_command(const std::string &cmd,
                 return false;
             auto h = m.values.find(v);
             if (h == m.values.end()) {
+                // gcode.py _cmd_mux(): a guess, else the options
+                std::string keys, guess;
+                for (const auto &val : m.order) {
+                    keys += (keys.empty() ? "'" : ", '") + val + "'";
+                    if (!v.empty() && val.find(v) != std::string::npos)
+                        guess = ". Did you mean '" + val + "'?";
+                }
+                if (guess.empty())
+                    guess = ". Options: " + keys;
                 if (err)
-                    *err = "The value '" + v + "' is not valid for " + m.key;
+                    *err = "The value '" + v + "' is not valid for " + m.key
+                           + guess;
                 return false;
             }
             return h->second(g, err);
         }, desc);
     }
-    mux_[cmd].values[value] = std::move(h);
+    Mux &m = mux_[cmd];
+    if (!m.values.count(value))
+        m.order.push_back(value);
+    m.values[value] = std::move(h);
 }
 
 bool

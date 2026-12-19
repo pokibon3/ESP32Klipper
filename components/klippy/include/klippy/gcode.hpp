@@ -109,6 +109,7 @@ private:
     struct Mux {
         std::string key;
         std::map<std::string, Handler> values;
+        std::vector<std::string> order; // registration order (messages)
     };
     std::map<std::string, Mux> mux_;
     Responder responder_, monitor_;

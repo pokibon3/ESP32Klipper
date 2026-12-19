@@ -10,6 +10,7 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/kinematics.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode_move.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/idle_timeout.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/delayed_gcode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/display_status.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/respond.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tmc2209.cpp

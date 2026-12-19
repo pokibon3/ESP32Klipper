@@ -315,6 +315,8 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     if (!load_idle_timeout(&handled, err))
         return false;
+    if (!load_delayed_gcode(&handled, err))
+        return false;
     if (!load_display_status(&handled, err) || !load_respond(&handled, err))
         return false;
     debug_stage("gcode_macro, homing_override");
@@ -421,6 +423,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     shutdown_msg_.clear();
     ready_ = true;
     idle_timeout_ready();
+    delayed_gcode_ready();
     // Keep step flushing and clock sync going while this task waits for
     // MCU responses (queries, TMC register access)
     mcu_.serial().set_wait_hook([this] {
@@ -458,6 +461,7 @@ Printer::connect_file(const std::string &out_path,
     shutdown_msg_.clear();
     ready_ = true;
     idle_timeout_ready();
+    delayed_gcode_ready();
     return true;
 }
 

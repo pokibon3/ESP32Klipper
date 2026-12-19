@@ -10,6 +10,8 @@ python3 tools/klipper_ref/compare.py <printer.cfg> <file.gcode>
 
 出力は `build/cmp/` に置きます（`<名前>.klipper.txt` と `<名前>.esp32klipper.txt`、G-code の返答は `.responses`）。MCU への命令と、G-code の返答（`// ...`、`!! ...`）の両方を比べ、一致すれば終了コード 0 です。本家の返答のうち、1 行ごとの `ok` と、起動・終了時の `Klipper state` は G-code 端末（pty）向けのものなので除きます。
 
+`[delayed_gcode]` を 0 より大きい時間で予約すると、本家のバッチモードではファイルを読む速さで実行の時刻が変わるので、比べるのは取り消し（`DURATION=0`）とエラーだけにします（時刻は `delayed_gcode_test` で試す）。
+
 本家のバッチモードは G-code のエラーで終わる（終了コード 255）ので、エラーの返答を試すときは、エラーになる行を最後の 1 行にします。
 
 `cases/` は返答を試すための設定と G-code です。
@@ -18,6 +20,7 @@ python3 tools/klipper_ref/compare.py <printer.cfg> <file.gcode>
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/messages.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/respond_error.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/malformed.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/delayed_gcode.gcode
 ```
 
 **注意**：本家はバッチモードでも一部のタイマー（先読みの準備など）を実時間で動かすので、パソコンが忙しいと、まれに本家の側の出力が変わり、比較が一致しないことがあります（2026-12-19 に四角形で 20 回に 1 回ほど。ESP32Klipper の側は 20 回とも同じだった）。一致しないときは、もう一度走らせて確かめます。

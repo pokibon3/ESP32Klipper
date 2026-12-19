@@ -92,7 +92,7 @@ gcode:
 | G-code・マクロ | 移動・状態の基本の G-code（G0/G1/G4/G28/G90/G91/G92、M114 など） | ○ | ○ | 一覧は下の表 |
 | | `[gcode_macro]`（Jinja2） | ○ | △ | 必要な部分だけ C++ で実装。`{% macro %}`、`{% include %}` は無い |
 | | `SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE` | ○ | ○ | |
-| | `[delayed_gcode]` | ○ | × | |
+| | `[delayed_gcode]` | ○ | ○ | `UPDATE_DELAYED_GCODE` |
 | | M117/M118、`RESPOND`、`STATUS`、`HELP` | ○ | ○ | 本家と同じく M117・M73・`SET_DISPLAY_TEXT` は `[display_status]`、M118・`RESPOND` は `[respond]` があるときだけ。`ECHO`・M110 も |
 | | `RESTART`、`FIRMWARE_RESTART` | ○ | ○ | |
 | | 非常停止（M112） | ○ | ○ | |

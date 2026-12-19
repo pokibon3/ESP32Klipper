@@ -276,6 +276,7 @@ private:
     struct Macro;
     struct HomingOverride;
     struct IdleTimeout;
+    struct DelayedGcode;
     struct DisplayStatus;
 
     struct ShaperParams {
@@ -331,6 +332,10 @@ private:
     double idle_check_idle_timeout(double eventtime);
     double idle_timeout_handler(double eventtime);
     JValue idle_timeout_status(double eventtime);
+    // delayed_gcode.py (delayed_gcode.cpp)
+    bool load_delayed_gcode(std::set<std::string> *handled, std::string *err);
+    void delayed_gcode_ready();
+    double delayed_gcode_event(DelayedGcode &d, double eventtime);
     // display_status.py, respond.py
     bool load_display_status(std::set<std::string> *handled, std::string *err);
     JValue display_status_status(double eventtime);
@@ -366,6 +371,7 @@ private:
     std::vector<std::unique_ptr<Macro>> macros_;
     std::unique_ptr<HomingOverride> homing_override_;
     std::unique_ptr<IdleTimeout> idle_;
+    std::vector<std::unique_ptr<DelayedGcode>> delayed_gcodes_;
     std::unique_ptr<DisplayStatus> display_;
     std::unique_ptr<Sdcard> sd_;
     std::unique_ptr<PrintStats> pstats_;

@@ -72,6 +72,14 @@ struct Printer::IdleTimeout {
     TimerList::Handle timer;
 };
 
+struct Printer::DelayedGcode {
+    std::string name;
+    JTemplate tmpl;
+    double duration = 0.;
+    bool inside_timer = false, repeat = false;
+    TimerList::Handle timer;
+};
+
 struct Printer::DisplayStatus {
     double expire_progress = 0.;
     double progress = -1.;      // < 0: None
