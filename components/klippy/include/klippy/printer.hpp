@@ -82,6 +82,10 @@ struct PrinterStepper {
     bool has_enable = false;
     PinParams enable_pin;
     int enable_oid = -1;
+    // stepper_enable.py StepperEnablePin: steppers with the same enable
+    // pin share the first one's line (enable_line; enable_count there)
+    PrinterStepper *enable_line = this;
+    int enable_count = 0;
     bool enabled = false;
     bool phase_known = false; // tmc.py mcu_phase_offset (batch mode)
     uint64_t enable_last_clock = 0;
@@ -483,6 +487,18 @@ private:
     ShaperParams shaper_[2];
     bool have_shaper_ = false;
     // [printer]
+    // pins.py PrinterPins.lookup_pin(): "chip:pin" -> how it is used
+    struct PinUse {
+        std::string share_type; // "" = may not be shared
+        bool invert;
+        int pullup;
+    };
+    std::map<std::string, PinUse> active_pins_;
+    std::set<std::string> allow_multi_use_pins_; // [duplicate_pin_override]
+public:
+    bool lookup_pin(const std::string &desc, bool can_invert, bool can_pullup,
+                    const char *share_type, PinParams *out, std::string *err);
+private:
     std::string kinematics_;
     double max_z_velocity_ = 0., max_z_accel_ = 0.;
     // corexy.py limits: (min, max) per axis; min > max = not homed

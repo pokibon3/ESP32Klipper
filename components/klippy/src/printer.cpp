@@ -251,6 +251,25 @@ Printer::load_config(const std::string &text, std::string *err,
     mq_ = std::make_unique<MotionQueuing>(opt_.queuing);
     toolhead_ = std::make_unique<ToolHead>(*mq_, thc);
 
+    // [duplicate_pin_override] (duplicate_pin_override.py), before any pin
+    if (config_.has_section("duplicate_pin_override")) {
+        ConfigSection dp = config_.getsection("duplicate_pin_override");
+        std::string list = dp.get("pins");
+        size_t pos = 0;
+        while (pos <= list.size()) {
+            size_t comma = list.find(',', pos);
+            std::string item = list.substr(
+                pos, comma == std::string::npos ? std::string::npos
+                                                : comma - pos);
+            pos = comma == std::string::npos ? list.size() + 1 : comma + 1;
+            PinParams pp;
+            if (item.find_first_not_of(" \t\r\n") == std::string::npos)
+                continue;
+            if (!parse_pin(item, false, false, &pp, err))
+                return false;
+            allow_multi_use_pins_.insert(pp.chip + ":" + pp.pin);
+        }
+    }
     // Steppers and kinematics
     const char *axes = "xyz";
     for (int i = 0; i < 3; i++) {
@@ -267,7 +286,8 @@ Printer::load_config(const std::string &text, std::string *err,
     }
     debug_stage("toolhead + steppers");
     std::set<std::string> handled = {"printer", "mcu", "stepper_x",
-                                      "stepper_y", "stepper_z"};
+                                      "stepper_y", "stepper_z",
+                                      "duplicate_pin_override"};
     // [mcu] (serial port is chosen by the caller)
     ConfigSection mc = config_.getsection("mcu");
     mcu_serial_ = mc.get("serial", "");
@@ -290,6 +310,18 @@ Printer::load_config(const std::string &text, std::string *err,
                 *err = "Could not find config section '[" + sname
                        + "]' required by tmc driver";
                 return false;
+            }
+            {
+                // tmc_uart.py lookup_tmc_uart_bitbang(): shared uart pins
+                ConfigSection ts = config_.getsection(name);
+                PinParams rx, tx;
+                if (!lookup_pin(ts.get("uart_pin"), false, true, "tmc_uart_rx",
+                                &rx, err))
+                    return false;
+                if (ts.has("tx_pin")
+                    && !lookup_pin(ts.get("tx_pin"), false, false,
+                                   "tmc_uart_tx", &tx, err))
+                    return false;
             }
             Tmc2209 *t = Tmc2209::create(config_.getsection(name),
                                          config_.getsection(sname), mcu_,

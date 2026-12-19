@@ -379,7 +379,7 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 
 本家との比較：`tools/klipper_ref/cases/corexz.cfg`・`hybrid_corexy.cfg`（`messages.cfg` の運動学だけを変えたもの）と `messages.cfg` で `kinematics.gcode`（原点復帰、XYZ の同時移動、円弧、相対移動）。どれも一致する。
 
-既知の差（まだ直していない）：動いた後の G28 では、こちらは原点復帰の最初の `queue_step` を `stepper_stop_on_trigger` より先に送り、本家は後に送る。MCU では trsync が時刻で動くので動きは同じ。直前に G4 を入れても変わらない。`kinematics.gcode` は、このため原点復帰を最初だけにしている。
+動いた後の G28 で送る順番が本家と違っていた件は、下の「バッチ実行での原点復帰の送る順番」で直した。
 
 ## `[pwm_tool]` のハードウェア PWM と `maximum_mcu_duration`（2026-12-20）
 
@@ -393,4 +393,26 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 
 本家との比較：`tools/klipper_ref/cases/pwm_tool.cfg` で `pwm_tool.gcode`（ハードウェア PWM と、反転ピン・`scale`・`maximum_mcu_duration` 付きのハードウェア PWM、`maximum_mcu_duration` 付きのソフトウェア PWM。送り直しが要る長い待ちを含む）。一致する。設定エラー3種（範囲、ソフトウェア PWM の `shutdown_value`、開始値と停止値の不一致）の文面も一致する。
 
-まだ無いもの：同じピンを2か所に書いたときの本家のエラー（`pin gpio28 used multiple times in config`）。こちらは何も言わない。
+同じピンを2か所に書いたときのエラーは、下の「ピンの二重使用」で入れた。
+
+## ピンの二重使用（pins.py `lookup_pin()`、2026-12-20）
+
+本家と同じく、ピンを使うところはすべて `Printer::lookup_pin()` を通り、同じピン（`chip:pin`）を2か所で使うと `pin gpio12 used multiple times in config` になる。共有してよいのは本家と同じ種類だけ。
+
+- ステッパーの `enable_pin`（`stepper_enable`）：同じピンのステッパーは1本の線を共有する（`PrinterStepper::enable_line`）。線は最初のモーターが有効になったときに入り、最後のモーターが無効になったときに切れる（`StepperEnablePin.enable_count`）。極性が違うと `Shared pin ... must have same polarity`
+- TMC の `uart_pin`（`tmc_uart_rx`）と `tx_pin`（`tmc_uart_tx`）
+- `[duplicate_pin_override]` の `pins` に書いたピンは何度でも使える（本家と違い、ファイルのどこに書いても効く）
+
+まだ無いもの：本家は、同じエンドストップピンを2つの軸で使うと1つのエンドストップを共有する。こちらはエラーにする（`Shared endstop pins are not supported`）。
+
+本家との比較：`tools/klipper_ref/cases/enable_shared.cfg`（X と Y が同じ enable ピン）で `force_move.gcode`。一致する。エラー（出力ピンと enable ピンの重なり、共有ピンの極性違い、エンドストップとペンの重なり）と `[duplicate_pin_override]` も本家と同じ結果になる。
+
+## バッチ実行での原点復帰の送る順番（2026-12-20）
+
+動いた後の G28 で、こちらは原点復帰の最初のステップ（`set_next_step_dir`・`queue_step`）を `stepper_stop_on_trigger` より先に出していた。原因はシリアル送信スレッドのタイミングで、移植の誤りではない。
+
+- バッチ実行の serialqueue は、届いたものをすぐ書く（周波数 1e12 の時計）。送信待ちが同時に複数あると、`req_clock` の小さい順に書く
+- ステップのメッセージの `req_clock` は直前のステップの時刻なので、原点復帰の開始時刻を持つ trsync のコマンドより小さい
+- 本家（Python）は遅いので、ステップを作る前に送信スレッドが trsync のコマンドを書き終えている。こちらは速いので、両方が同時に待ちになり、ステップが先に出る。実機では本家も `req_clock` 順に並べるので、こちらと同じ順になりうる。MCU の動きはどちらでも同じ
+
+バッチ実行のときだけ、`home_start()` のあとで送信スレッドが書き終えるのを待つ（`SerialHdl::wait_written()`）。これで本家と同じ順になる。`kinematics.gcode` に途中の G28 を入れ、3つの運動学で3回ずつ一致することを確かめた。

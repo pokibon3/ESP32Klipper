@@ -21,7 +21,7 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
     auto op = std::make_unique<OutputPin>();
     op->name = sec.get_name().substr(sec.get_name().find(' ') + 1);
     op->pwm_tool = pwm_tool;
-    if (!parse_pin(sec.get("pin"), true, false, &op->pin, err))
+    if (!lookup_pin(sec.get("pin"), true, false, nullptr, &op->pin, err))
         return false;
     if (pwm_tool) {
         // pwm_tool.py PrinterOutputPin.__init__ (this order)

@@ -36,7 +36,7 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
     // ppins.setup_pin('pwm', pin)
     auto pwm = std::make_unique<OutputPin>();
     pwm->name = "fan";
-    if (!parse_pin(sec.get("pin"), true, false, &pwm->pin, err))
+    if (!lookup_pin(sec.get("pin"), true, false, nullptr, &pwm->pin, err))
         return false;
     pwm->is_pwm = true;
     pwm->hardware_pwm = hardware_pwm;
@@ -64,7 +64,8 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
         // own, set from the fan's request callback
         auto en = std::make_unique<OutputPin>();
         en->name = "fan enable_pin";
-        if (!parse_pin(sec.get("enable_pin"), true, false, &en->pin, err))
+        if (!lookup_pin(sec.get("enable_pin"), true, false, nullptr, &en->pin,
+                        err))
             return false;
         en->is_pwm = false;
         if (en->pin.invert) {

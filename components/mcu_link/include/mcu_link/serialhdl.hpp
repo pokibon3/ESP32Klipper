@@ -92,6 +92,9 @@ public:
     // Wake up all waiters with an error (communication lost)
     void abort_wait_acks();
     std::string stats();
+    // Wait (up to timeout seconds) until the serial thread has written
+    // every queued message: ready_bytes and upcoming_bytes are 0
+    void wait_written(double timeout);
     // Serial stats and the last messages sent and received (for shutdowns)
     std::string dump_debug();
     // stats() of the last session, kept by disconnect() for diagnostics

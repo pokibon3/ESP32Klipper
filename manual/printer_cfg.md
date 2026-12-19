@@ -80,6 +80,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | `[fan]` | 対応 | M106・M107。回転数（`tachometer_pin`）は使えません |
 | `[servo 名前]` | 対応 | `SET_SERVO` |
 | `[force_move]` | 対応 | `enable_force_move: True` で `FORCE_MOVE`・`SET_KINEMATIC_POSITION`（本家と同じ） |
+| `[duplicate_pin_override]` | 対応 | `pins` に書いたピンは何か所でも使える |
 | 上記以外 | 未対応 | 警告して読み飛ばします（8 章） |
 
 ### 4.2 `[mcu]`
@@ -126,6 +127,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 - 3軸とも `endstop_pin` が必須です（本家と同じ）。Z を使わない機体でも `[stepper_z]` が要ります
 - `endstop_pin` には実際のピン（`^!gpio25` など）か、TMC2209 の仮想エンドストップ（`tmc2209_stepper_x:virtual_endstop`）を書けます
 - 本家の `[stepper_x1]` のような同じ軸の2台目のモーターは使えません
+- 同じピンを2か所に書くと、本家と同じく `pin ... used multiple times in config` のエラーになります。共有できるのは、ステッパーの `enable_pin` と TMC の `uart_pin`・`tx_pin` です（本家と同じ）。ほかに共有したいピンは `[duplicate_pin_override]` の `pins` に書きます
 
 ### 4.5 `[tmc2209 stepper_*]`
 
@@ -257,7 +259,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | マクロの補助 | `[save_variables]` |
 | 表示・LED | `[display]` `[menu]` `[neopixel]` `[led]` |
 | 測定 | `[adxl345]` `[lis2dw]` `[resonance_tester]` |
-| 構成 | `[mcu 名前]` `[board_pins]` `[duplicate_pin_override]` `[static_digital_output]` `[include]`（これはエラー） |
+| 構成 | `[mcu 名前]` `[board_pins]` `[static_digital_output]` `[include]`（これはエラー） |
 | ドライバー | `[tmc2130]` `[tmc2240]` `[tmc5160]` |
 | その他 | `[exclude_object]` `[filament_switch_sensor]` など、上に無いもの全部 |
 

@@ -62,7 +62,7 @@ Printer::load_servos(std::set<std::string> *handled, std::string *err)
         // setup_start_value(initial_pwm, 0.)
         auto pin = std::make_unique<OutputPin>();
         pin->name = sname;
-        if (!parse_pin(sec.get("pin"), true, false, &pin->pin, err))
+        if (!lookup_pin(sec.get("pin"), true, false, nullptr, &pin->pin, err))
             return false;
         pin->is_pwm = true;
         pin->cycle_time = SERVO_SIGNAL_PERIOD;

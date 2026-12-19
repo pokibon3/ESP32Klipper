@@ -37,6 +37,22 @@ Printer::setup_endstops(std::string *err)
         PinParams pp;
         if (!parse_pin(s.endstop_pin, true, true, &pp, err))
             return false;
+        // stepper.py lookup_endstop(): a pin already used by another rail's
+        // endstop is that endstop (not done here)
+        for (auto &o : steppers_) {
+            if (o.get() == &s)
+                break;
+            PinParams op;
+            if (parse_pin(o->endstop_pin, true, true, &op, nullptr)
+                && op.chip == pp.chip && op.pin == pp.pin) {
+                *err = "Shared endstop pins are not supported (" + s.name
+                       + ")";
+                return false;
+            }
+        }
+        // ppins.setup_pin('endstop', endstop_pin)
+        if (!lookup_pin(s.endstop_pin, true, true, nullptr, &pp, err))
+            return false;
         std::string pin = pp.pin;
         int pullup = pp.pullup;
         bool invert = pp.invert;
@@ -64,7 +80,8 @@ Printer::setup_endstops(std::string *err)
                 return false;
             }
             PinParams dp;
-            if (!parse_pin(tmc->diag_pin(), true, true, &dp, err))
+            // TMCVirtualPinHelper.setup_pin(): setup_pin('endstop', diag)
+            if (!lookup_pin(tmc->diag_pin(), true, true, nullptr, &dp, err))
                 return false;
             pin = dp.pin;
             pullup = dp.pullup;
@@ -194,6 +211,13 @@ Printer::homing_move(PrinterStepper &rail, const double movepos[3],
     if (!es.home_start(print_time, ENDSTOP_SAMPLE_TIME, ENDSTOP_SAMPLE_COUNT,
                        rest_time, true, err))
         return false;
+    // Batch mode (comparison with Klipper): the serial thread writes the
+    // endstop commands before the homing move's first steps are queued, as
+    // it does behind slower Python.  With both queued at once serialqueue
+    // sends the steps first (lower req_clock), as Klipper also does on a
+    // real MCU; the MCU behaves the same either way.
+    if (mcu_.is_fileoutput())
+        mcu_.serial().wait_written(1.);
     th.dwell(HOMING_START_DELAY);
     std::string merr;
     if (!th.drip_move(movepos, speed, [&es] { return es.done(); }, &merr))

@@ -119,6 +119,31 @@ parse_pin(const std::string &pin_desc, bool can_invert, bool can_pullup,
     return true;
 }
 
+bool
+Printer::lookup_pin(const std::string &desc, bool can_invert, bool can_pullup,
+                    const char *share_type, PinParams *out, std::string *err)
+{
+    // pins.py PrinterPins.lookup_pin()
+    if (!parse_pin(desc, can_invert, can_pullup, out, err))
+        return false;
+    std::string share_name = out->chip + ":" + out->pin;
+    std::string type = share_type ? share_type : "";
+    auto it = active_pins_.find(share_name);
+    if (it != active_pins_.end()) {
+        if (allow_multi_use_pins_.count(share_name)) {
+        } else if (type.empty() || type != it->second.share_type) {
+            *err = "pin " + out->pin + " used multiple times in config";
+            return false;
+        } else if (out->invert != it->second.invert
+                   || out->pullup != it->second.pullup) {
+            *err = "Shared pin " + out->pin + " must have same polarity";
+            return false;
+        }
+    }
+    active_pins_[share_name] = {type, out->invert, out->pullup};
+    return true;
+}
+
 /****************************************************************
  * PrinterStepper
  ****************************************************************/
@@ -137,8 +162,10 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
 {
     auto s = std::make_unique<PrinterStepper>();
     s->name = sec.get_name();
-    if (!parse_pin(sec.get("step_pin"), true, false, &s->step_pin, err)
-        || !parse_pin(sec.get("dir_pin"), true, false, &s->dir_pin, err))
+    if (!lookup_pin(sec.get("step_pin"), true, false, nullptr, &s->step_pin,
+                    err)
+        || !lookup_pin(sec.get("dir_pin"), true, false, nullptr, &s->dir_pin,
+                       err))
         return false;
     if (s->step_pin.chip != "mcu" || s->dir_pin.chip != "mcu") {
         *err = "Stepper pins must be on the main mcu (" + s->name + ")";
@@ -167,9 +194,16 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
     // stepper_enable.py
     std::string en = sec.get("enable_pin", "");
     if (!en.empty()) {
-        if (!parse_pin(en, true, false, &s->enable_pin, err))
+        if (!lookup_pin(en, true, false, "stepper_enable", &s->enable_pin,
+                        err))
             return false;
         s->has_enable = true;
+        // setup_enable_pin(): a shared enable line
+        for (auto &o : steppers_)
+            if (o->has_enable && o->enable_line == o.get()
+                && o->enable_pin.chip == s->enable_pin.chip
+                && o->enable_pin.pin == s->enable_pin.pin)
+                s->enable_line = o.get();
     }
     // stepper.py PrinterRail (homing parameters are used by M4)
     s->endstop_pin = sec.get("endstop_pin", "");
@@ -224,7 +258,7 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
         sp->kin_sk = cartesian_stepper_alloc(kin_axis);
     sp->oid = mcu_.create_oid();
     mcu_.register_config_callback([this, sp] { build_stepper_config(*sp); });
-    if (sp->has_enable) {
+    if (sp->has_enable && sp->enable_line == sp) {
         sp->enable_oid = mcu_.create_oid();
         reserved_move_slots_++; // mcu.request_move_queue_slot()
         int inv = sp->enable_pin.invert;
@@ -288,13 +322,18 @@ Printer::send_enable(PrinterStepper &s, double print_time, bool on)
     s.enabled = on;
     if (!s.has_enable)
         return;
+    // StepperEnablePin.set_enable() / set_disable(): a shared line changes
+    // with its first user and its last
+    PrinterStepper &line = *s.enable_line;
+    if (on ? line.enable_count++ != 0 : --line.enable_count != 0)
+        return;
     // MCU_digital_out.set_digital()
     uint64_t clock = (uint64_t)mcu_.print_time_to_clock(print_time);
     const MsgFormat *f = mcu_.lookup_command(
         "queue_digital_out oid=%c clock=%u on_ticks=%u");
     std::vector<uint8_t> cmd;
     std::string err;
-    if (!f || !mcu_.parser().encode(*f, {s.enable_oid,
+    if (!f || !mcu_.parser().encode(*f, {line.enable_oid,
                                          (uint32_t)(clock & 0xffffffff),
                                          (int)(on ^ s.enable_pin.invert)},
                                     &cmd, &err))
@@ -302,8 +341,8 @@ Printer::send_enable(PrinterStepper &s, double print_time, bool on)
     if (getenv("KL_TRACE_SD"))
         fprintf(stderr, "enable %s %d at pt %.3f (est %.3f)\n", s.name.c_str(),
                 (int)on, print_time, mcu_.estimated_print_time(monotonic()));
-    mcu_.serial().raw_send(cmd, s.enable_last_clock, clock, nullptr);
-    s.enable_last_clock = clock;
+    mcu_.serial().raw_send(cmd, line.enable_last_clock, clock, nullptr);
+    line.enable_last_clock = clock;
 }
 
 void

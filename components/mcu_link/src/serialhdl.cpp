@@ -6,7 +6,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include "chelper_api.h"
 
@@ -520,6 +522,27 @@ SerialHdl::stats()
     char buf[512];
     serialqueue_get_stats(sq_, buf, sizeof(buf));
     return buf;
+}
+
+void
+SerialHdl::wait_written(double timeout)
+{
+    if (!sq_)
+        return;
+    double end = get_monotonic() + timeout;
+    for (;;) {
+        std::string st = stats();
+        auto num = [&st](const char *key) {
+            size_t p = st.find(key);
+            return p == std::string::npos ? 0
+                                          : atoi(st.c_str() + p + strlen(key));
+        };
+        if (!num("ready_bytes=") && !num("upcoming_bytes="))
+            return;
+        if (get_monotonic() > end)
+            return;
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
 }
 
 } // namespace kl
