@@ -75,7 +75,7 @@ gcode:
 | | その他の運動学（delta、corexz、hybrid_corexy、polar など） | ○ | × | |
 | | Input Shaper | ○ | △ | `[input_shaper]` に値を書けば使える。共振測定は無い |
 | | 共振測定（加速度センサー、`TEST_RESONANCES`、`SHAPER_CALIBRATE`） | ○ | × | |
-| | 円弧（G2/G3、`[gcode_arcs]`） | ○ | × | |
+| | 円弧（G2/G3、`[gcode_arcs]`） | ○ | ○ | 本家と同じく `[gcode_arcs]` があるときだけ。G17/G18/G19 も |
 | | `gear_ratio` | ○ | × | 起動時にエラー |
 | ステッパー | TMC2209（UART） | ○ | ○ | `SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | | ほかの TMC（2208、2130、2240、5160） | ○ | × | |
@@ -113,14 +113,14 @@ gcode:
 | 区分 | セクション |
 | --- | --- |
 | 使える | `[mcu]`、`[printer]`（`corexy` と `cartesian` のみ）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）、`[homing_override]`、`[input_shaper]`、`[pwm_tool …]`・`[output_pin …]`（ペン）、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
-| 読み飛ばす | 上記以外（`[servo]`、`[gcode_arcs]`、`[neopixel]`、`[fan]`、`[safe_z_home]`、`[extruder]`、`[heater_bed]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
+| 読み飛ばす | 上記以外（`[servo]`、`[neopixel]`、`[fan]`、`[safe_z_home]`、`[extruder]`、`[heater_bed]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
 | 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[include]`（printer.cfg は 1 ファイルにまとめる）、`[mcu host]`、複数の MCU、`SAVE_CONFIG` |
 
 **G-code コマンド**
 
 | 区分 | コマンド |
 | --- | --- |
-| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION` |
+| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
 | 状態 | M114、M119、`GET_POSITION`、`QUERY_ENDSTOPS` |
 | モータ・ペン | M18、M84、`SET_PIN`、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
@@ -128,7 +128,7 @@ gcode:
 | メッセージ・状態 | M117、M73、`SET_DISPLAY_TEXT`（`[display_status]`）、M118、`RESPOND`（`[respond]`）、`STATUS`、`HELP`、`ECHO`、M110 |
 | 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART` |
 | 何もしない | M104、M105、M106、M107、M140（温度・ファン。エラーにしない） |
-| 無いもの | G2/G3（円弧）、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
+| 無いもの | `FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
 
 **マクロ（Jinja2）**：本家は Python の Jinja2 を使いますが、ここでは必要な部分だけを C++ で実装しています。`{% if/elif/else %}`、`{% for %}`（`loop.*`）、`{% set %}`、コメント、空白制御、Python と同じ演算と文字列の書式、`printer.*`、`params`、よく使うフィルタ（`default`、`float`、`int`、`round`、`lower`、`upper`、`length`、`join`、`min`、`max` など）。マクロの定義、`{% macro %}`、`{% include %}` などは使えません。
 

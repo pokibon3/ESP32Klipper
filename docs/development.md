@@ -322,3 +322,7 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 本家と同じモジュールに分けて移した。`M117`・`M73`・`SET_DISPLAY_TEXT` は `display_status.cpp`（`[display_status]` があるときだけ）、`M118`・`RESPOND` は `respond.cpp`（`[respond]` があるときだけ）、`STATUS`・`HELP`・`ECHO`・`M110` は設定を読む前から使える（`printer.cpp`）。`M117 1.5` のように数字で始まる文は、本家の `cmd_default` と同じく `M117`・`M118`・`M23` として扱う。G-code のエラーは本家の `_respond_error` と同じく、複数行なら全体を `//` で出してから 1 行目を `!!` で出す。
 
 返答は `tools/klipper_ref/compare.py` で本家と突き合わせる（`tools/klipper_ref/cases/`）。`HELP` は、本家にあってこちらにないコマンドの分だけ違う。こちらにあるコマンドの説明文は本家と同じにした（Mainsail の入力補完にも出る）。
+
+## 円弧（G2/G3、2026-12-19）
+
+本家の `gcode_arcs.py` を `gcode_arcs.cpp` に移した。`[gcode_arcs]` があるときだけ G2/G3 と G17/G18/G19 を登録し、円弧を `resolution`（既定 1mm）ごとの G1 に分けて、G1 と同じ処理（`cmd_G1`）に渡す。本家は計算した座標を Python の小数のまま G1 に渡すので、こちらも `%.17g`（読み戻すと同じ値になる桁数）で文字列にして渡す。仮想 MCU の命令は本家と一致する（`tools/klipper_ref/cases/arcs.gcode`：四分円、半円、全円、らせん、XZ・YZ 平面、G92 のあと、2136 命令）。R の指定、相対座標（G91）、I/J/K なしは本家と同じエラーにする。

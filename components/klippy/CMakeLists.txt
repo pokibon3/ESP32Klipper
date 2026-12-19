@@ -9,6 +9,7 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/input_shaper.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/kinematics.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode_move.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/gcode_arcs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/idle_timeout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/delayed_gcode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/display_status.cpp

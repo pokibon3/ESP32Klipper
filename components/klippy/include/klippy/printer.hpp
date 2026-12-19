@@ -332,6 +332,11 @@ private:
     double idle_check_idle_timeout(double eventtime);
     double idle_timeout_handler(double eventtime);
     JValue idle_timeout_status(double eventtime);
+    // gcode_arcs.py (gcode_arcs.cpp)
+    bool load_gcode_arcs(std::set<std::string> *handled, std::string *err);
+    bool cmd_arc(GCodeCommand &g, bool clockwise, std::string *err);
+    double arc_mm_per_segment_ = 1.;
+    int arc_plane_ = 0; // G17 XY, G18 XZ, G19 YZ
     // delayed_gcode.py (delayed_gcode.cpp)
     bool load_delayed_gcode(std::set<std::string> *handled, std::string *err);
     void delayed_gcode_ready();
