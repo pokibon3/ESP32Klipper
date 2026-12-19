@@ -642,9 +642,15 @@ klippy_task(void *)
     bool shares_console = port == "usbjtag" || port.compare(0, 7, "uart:0:") == 0;
 
     auto gcodes = std::make_shared<kl::PosixFileSystem>(gcode_dir);
+    // Not changed from Mainsail while printing (Moonraker::write_blocked)
+    auto on_flash = [](const std::string &dir) {
+        return dir.compare(0, 6, "/data/") == 0;
+    };
+    gcodes->internal_flash = on_flash(gcode_dir);
     p.set_filesystem(gcodes);
 #if CONFIG_PLOTTER_NETWORK
     auto config = std::make_shared<kl::PosixFileSystem>(config_dir);
+    config->internal_flash = on_flash(config_dir);
     kl::Moonraker::Options mo;
     mo.hostname = CONFIG_PLOTTER_HOSTNAME;
     mo.cpu = CONFIG_IDF_TARGET;
@@ -654,6 +660,7 @@ klippy_task(void *)
     };
     mo.restart = restart_board;
     mo.www = std::make_shared<kl::PosixFileSystem>("/data/www");
+    mo.www->internal_flash = true;
     static kl::Moonraker mr(p, gcodes, config, mo);
 #endif
     // After the Moonraker listener exists, so the line is in its history

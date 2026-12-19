@@ -203,6 +203,12 @@ handle_upload(httpd_req_t *req)
     auto tmpfs = srv.mr->root_fs("gcodes");
     bool have_file = false;
     std::string err;
+    auto blocked = [&] {
+        return send_json(req, 400, "{\"error\":{\"code\":400,\"message\":"
+                                       + json_dump(jstr(err)) + "}}");
+    };
+    if (srv.mr->write_blocked(tmpfs, &err))
+        return blocked();
     for (;;) {
         size_t d;
         while ((d = r.buf.find(delim)) == std::string::npos)
@@ -276,6 +282,11 @@ handle_upload(httpd_req_t *req)
     auto fs = srv.mr->root_fs(root);
     if (!have_file || !fs || filename.empty() || !safe_relative_path(rel))
         return send_json(req, 400, "{\"error\":{\"code\":400,\"message\":\"Bad upload\"}}");
+    if (fs != tmpfs && srv.mr->write_blocked(fs, &err)) {
+        std::string ignored;
+        tmpfs->remove(tmp, &ignored);
+        return blocked();
+    }
     if (fs == tmpfs) {
         fs->remove(rel, &err);
         if (!fs->rename(tmp, rel, &err))

@@ -78,6 +78,10 @@ public:
     std::string upload_done(const std::string &root, const std::string &path,
                             bool start_print);
     size_t connection_count();
+    // Writing to fs would stop the motion (internal flash while printing
+    // or moving): true, with the error message for the client
+    bool write_blocked(const std::shared_ptr<FileSystem> &fs,
+                       std::string *msg);
 
 private:
     struct Conn {
@@ -108,6 +112,7 @@ private:
     void db_load();
     void db_save();
     void db_flush();
+    bool motion_busy(); // on the klippy task
     void record_history(const JValue &print_stats);
 
     Printer &p_;

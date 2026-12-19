@@ -694,6 +694,8 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
         if (!split_root(jget_str(params, "path"), &root, &rel) || rel.empty())
             return fail(ERR_BAD, "Invalid path");
         auto fs = root_fs(root);
+        if (write_blocked(fs, &err))
+            return fail(ERR_BAD, err);
         FileInfo fi;
         fs->stat(rel, &fi);
         if (!fs->remove(rel, &err))
@@ -709,6 +711,8 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
         if (!split_root(jget_str(params, "path"), &root, &rel) || rel.empty())
             return fail(ERR_BAD, "Invalid path");
         auto fs = root_fs(root);
+        if (write_blocked(fs, &err))
+            return fail(ERR_BAD, err);
         bool create = method == "server.files.post_directory";
         const JValue *force = jget(params, "force");
         bool good = create ? fs->make_dir(rel, &err)
@@ -730,6 +734,8 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
             return fail(ERR_BAD, "Invalid path");
         auto sfs = root_fs(sroot), dfs = root_fs(droot);
         bool move = method == "server.files.move";
+        if (write_blocked(dfs, &err) || (move && write_blocked(sfs, &err)))
+            return fail(ERR_BAD, err);
         if (move && sfs == dfs) {
             if (!sfs->rename(srel, drel, &err))
                 return fail(ERR_BAD, err);
@@ -1055,6 +1061,34 @@ Moonraker::db_load()
         db_ = v;
 }
 
+// Printing, or the toolhead moving (call on the klippy task)
+bool
+Moonraker::motion_busy()
+{
+    auto names = p_.object_names();
+    auto state = [&](const char *obj) {
+        if (std::find(names.begin(), names.end(), obj) == names.end())
+            return std::string();
+        return jget_str(p_.get_status(obj), "state");
+    };
+    return state("print_stats") == "printing"
+           || state("idle_timeout") == "Printing";
+}
+
+bool
+Moonraker::write_blocked(const std::shared_ptr<FileSystem> &fs,
+                         std::string *msg)
+{
+    if (!fs || !fs->internal_flash)
+        return false;
+    bool busy = false;
+    p_.run_on_klippy([&] { busy = motion_busy(); });
+    if (busy && msg)
+        *msg = "Files on the internal storage cannot be changed while "
+               "printing: writing to the flash would stop the motion";
+    return busy;
+}
+
 // The database changed: tick() writes it (db_flush)
 void
 Moonraker::db_save()
@@ -1080,14 +1114,7 @@ Moonraker::db_flush()
     if (!config_ || opt_.database_file.empty() || !config_->writable())
         return;
     p_.run_on_klippy([&] {
-        auto names = p_.object_names();
-        auto state = [&](const char *obj) {
-            if (std::find(names.begin(), names.end(), obj) == names.end())
-                return std::string();
-            return jget_str(p_.get_status(obj), "state");
-        };
-        if (state("print_stats") == "printing"
-            || state("idle_timeout") == "Printing")
+        if (motion_busy())
             return;
         std::string text;
         {

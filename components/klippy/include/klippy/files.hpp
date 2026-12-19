@@ -61,6 +61,9 @@ public:
     virtual bool remove_dir(const std::string &name, bool force,
                             std::string *err);
     virtual bool writable() const { return false; }
+    // On the ESP32's internal flash: a write stops the cache of both cores
+    // (and the klippy task) for up to ~0.5 s, too long while moving
+    bool internal_flash = false;
     // Bytes (total, free); false if unknown
     virtual bool disk_usage(uint64_t *total, uint64_t *free_bytes);
 };
