@@ -218,9 +218,14 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     }
     kinematics_ = pc.get("kinematics");
-    if (kinematics_ != "corexy" && kinematics_ != "cartesian") {
+    if (kinematics_ != "corexy" && kinematics_ != "cartesian"
+        && kinematics_ != "corexz" && kinematics_ != "hybrid_corexy") {
         *err = "Kinematics '" + kinematics_ + "' is not supported"
-               " (corexy, cartesian)";
+               " (corexy, cartesian, corexz, hybrid_corexy)";
+        return false;
+    }
+    if (kinematics_ == "hybrid_corexy" && config_.has_section("dual_carriage")) {
+        *err = "[dual_carriage] is not supported";
         return false;
     }
     ToolHeadConfig thc;

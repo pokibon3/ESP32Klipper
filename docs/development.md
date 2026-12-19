@@ -366,3 +366,17 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 レジスタの値の確認：比較ツールのバッチ実行ではドライバーへの書き込みが送られないので、`tools/klipper_ref/tmc_regs.py --check <printer.cfg>` で、本家の `tmc2208.py`・`tmc2209.py`（MCU との通信だけ差し替え）が計算した値と、`build/host/tmc_regs` の値を並べる。`config/` の全設定と `tools/klipper_ref/cases/tmc2208.cfg` で一致する。仮想 MCU の TMC はアドレスでしか区別しないので、UART を分けた構成の確認には使えない。
 
 ついでに、`getint()` の範囲エラーを本家の文面（`must have minimum of` / `must have maximum of`）に合わせた。
+
+## 運動学 corexz・hybrid_corexy（2026-12-19）
+
+本家の `corexz.py`・`hybrid_corexy.py` に合わせ、運動学ごとに違うのは3か所だけ。
+
+- ステッパーの運動学（`stepper.cpp`）：corexz は X・Z に `corexz_stepper_alloc('+'/'-')`、Y は cartesian。hybrid_corexy は X に `corexy_stepper_alloc('-')`、Y・Z は cartesian。chelper に Klipper の `kin_corexz.c` を足した
+- エンドストップが止めるステッパー（`homing.cpp`）：corexz は X と Z が互いに、hybrid_corexy は Y のエンドストップが X も止める
+- `calc_position()`：corexz は `X = (A+C)/2`、`Z = (A-C)/2`。hybrid_corexy は `X = A+B`
+
+移動の確認と Z の速度制限は corexy と同じ（本家でも同じ）。hybrid_corexy の `[dual_carriage]`（IDEX）は無く、書くとエラーになる。
+
+本家との比較：`tools/klipper_ref/cases/corexz.cfg`・`hybrid_corexy.cfg`（`messages.cfg` の運動学だけを変えたもの）と `messages.cfg` で `kinematics.gcode`（原点復帰、XYZ の同時移動、円弧、相対移動）。どれも一致する。
+
+既知の差（まだ直していない）：動いた後の G28 では、こちらは原点復帰の最初の `queue_step` を `stepper_stop_on_trigger` より先に送り、本家は後に送る。MCU では trsync が時刻で動くので動きは同じ。直前に G4 を入れても変わらない。`kinematics.gcode` は、このため原点復帰を最初だけにしている。

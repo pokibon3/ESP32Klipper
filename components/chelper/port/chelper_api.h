@@ -57,6 +57,7 @@ double itersolve_get_gen_steps_post_active(struct stepper_kinematics *sk);
 
 // kin_*.c
 struct stepper_kinematics *corexy_stepper_alloc(char type);
+struct stepper_kinematics *corexz_stepper_alloc(char type);
 struct stepper_kinematics *cartesian_stepper_alloc(char axis);
 struct stepper_kinematics *input_shaper_alloc(void);
 int input_shaper_set_sk(struct stepper_kinematics *sk

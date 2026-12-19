@@ -407,7 +407,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 
 | 優先度 | セクション | 状況（2026-11-13） |
 | --- | --- | --- |
-| 必須 | `[mcu]`、`[printer]`（corexy 先行、cartesian は後）、`[stepper_x]`・`[stepper_y]`・`[stepper_z]`、`[tmc2209 stepper_*]`（`diag_pin`、`driver_SGTHRS` を含む）、`[homing_override]`、`[virtual_sdcard]`、`[input_shaper]` | 実装済み（corexy、cartesian とも） |
+| 必須 | `[mcu]`、`[printer]`（corexy 先行、cartesian は後）、`[stepper_x]`・`[stepper_y]`・`[stepper_z]`、`[tmc2209 stepper_*]`（`diag_pin`、`driver_SGTHRS` を含む）、`[homing_override]`、`[virtual_sdcard]`、`[input_shaper]` | 実装済み（corexy、cartesian とも。corexz・hybrid_corexy も 2026-12-19） |
 | ペン用 | `[pwm_tool]`（ソレノイド、既存機で使用）、`[output_pin]`、`[servo]`（代替）、`[gcode_macro]` | 実装済み（`[servo]` は 2026-12-19） |
 | Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | 実装済み（`[display_status]` と `[respond]` は 2026-12-19） |
 | 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | `[gcode_arcs]` は実装済み（2026-12-19）。`[neopixel]` は未実装（警告して読み飛ばす） |

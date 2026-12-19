@@ -77,9 +77,15 @@ Printer::setup_endstops(std::string *err)
         s.endstop = endstops_.back().get();
         s.endstop->add_stepper(&s);
     }
-    // corexy.py: X and Y endstops stop both A and B steppers
+    // corexy.py: X and Y endstops stop both A and B steppers (corexz.py:
+    // X and Z; hybrid_corexy.py: the Y endstop also stops X)
     if (kinematics_ == "corexy") {
         steppers_[0]->endstop->add_stepper(steppers_[1].get());
+        steppers_[1]->endstop->add_stepper(steppers_[0].get());
+    } else if (kinematics_ == "corexz") {
+        steppers_[0]->endstop->add_stepper(steppers_[2].get());
+        steppers_[2]->endstop->add_stepper(steppers_[0].get());
+    } else if (kinematics_ == "hybrid_corexy") {
         steppers_[1]->endstop->add_stepper(steppers_[0].get());
     }
     return true;
@@ -126,14 +132,19 @@ Printer::note_homing_end(PrinterStepper &s)
 void
 Printer::calc_position(const double spos[3], double out[3]) const
 {
+    // calc_position() of the kinematics
+    out[0] = spos[0];
+    out[1] = spos[1];
+    out[2] = spos[2];
     if (kinematics_ == "corexy") {
         out[0] = .5 * (spos[0] + spos[1]);
         out[1] = .5 * (spos[0] - spos[1]);
-    } else {
-        out[0] = spos[0];
-        out[1] = spos[1];
+    } else if (kinematics_ == "corexz") {
+        out[0] = .5 * (spos[0] + spos[2]);
+        out[2] = .5 * (spos[0] - spos[2]);
+    } else if (kinematics_ == "hybrid_corexy") {
+        out[0] = spos[0] + spos[1];
     }
-    out[2] = spos[2];
 }
 
 /****************************************************************

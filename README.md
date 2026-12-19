@@ -71,8 +71,8 @@ gcode:
 | | MCU のファーム | ○ | ○ | Klipper 純正のまま |
 | | 複数の MCU、`[mcu host]` | ○ | × | |
 | 動きの計算 | trapq、itersolve、stepcompress | ○ | ○ | 本家の C コードを改造せずに使う |
-| | 運動学 `corexy`、`cartesian` | ○ | ○ | |
-| | その他の運動学（delta、corexz、hybrid_corexy、polar など） | ○ | × | |
+| | 運動学 `corexy`、`cartesian`、`corexz`、`hybrid_corexy` | ○ | ○ | `hybrid_corexy` の `[dual_carriage]` は無い |
+| | その他の運動学（delta、polar など） | ○ | × | |
 | | Input Shaper | ○ | △ | `[input_shaper]` に値を書けば使える。共振測定は無い |
 | | 共振測定（加速度センサー、`TEST_RESONANCES`、`SHAPER_CALIBRATE`） | ○ | × | |
 | | 円弧（G2/G3、`[gcode_arcs]`） | ○ | ○ | 本家と同じく `[gcode_arcs]` があるときだけ。G17/G18/G19 も |
@@ -113,7 +113,7 @@ gcode:
 
 | 区分 | セクション |
 | --- | --- |
-| 使える | `[mcu]`、`[printer]`（`corexy` と `cartesian` のみ）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）、`[homing_override]`、`[input_shaper]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
+| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
 | 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder]`、`[heater_bed]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
 | 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[include]`（printer.cfg は 1 ファイルにまとめる）、`[mcu host]`、複数の MCU、`SAVE_CONFIG` |
 

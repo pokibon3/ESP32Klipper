@@ -212,8 +212,14 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
     sp->se = mq_->allocate_syncemitter(sp->name.c_str(), true);
     sp->sc = syncemitter_get_stepcompress(sp->se);
     stepcompress_set_invert_sdir(sp->sc, sp->dir_pin.invert);
+    // setup_itersolve() of corexy.py, corexz.py, hybrid_corexy.py and
+    // cartesian.py
     if (kinematics_ == "corexy" && kin_axis != 'z')
         sp->kin_sk = corexy_stepper_alloc(kin_axis == 'x' ? '+' : '-');
+    else if (kinematics_ == "corexz" && kin_axis != 'y')
+        sp->kin_sk = corexz_stepper_alloc(kin_axis == 'x' ? '+' : '-');
+    else if (kinematics_ == "hybrid_corexy" && kin_axis == 'x')
+        sp->kin_sk = corexy_stepper_alloc('-');
     else
         sp->kin_sk = cartesian_stepper_alloc(kin_axis);
     sp->oid = mcu_.create_oid();

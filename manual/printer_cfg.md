@@ -60,7 +60,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | セクション | 状況 | 補足 |
 | --- | --- | --- |
 | `[mcu]` | 対応 | `serial` の書き方が本家と違います（4.2） |
-| `[printer]` | 対応 | `kinematics` は `corexy` と `cartesian` だけ |
+| `[printer]` | 対応 | `kinematics` は `corexy`・`cartesian`・`corexz`・`hybrid_corexy` |
 | `[stepper_x]` `[stepper_y]` `[stepper_z]` | 対応 | 3つとも必須 |
 | `[tmc2209 stepper_*]` | 対応 | UART（ソフトウェア）接続。センサレス原点復帰も可 |
 | `[tmc2208 stepper_*]` | 対応 | UART（ソフトウェア）接続。センサレス原点復帰は無い（本家と同じ） |
@@ -107,7 +107,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 | オプション | 既定 | 説明 |
 | --- | --- | --- |
-| `kinematics` | （必須） | `corexy` か `cartesian` |
+| `kinematics` | （必須） | `corexy`・`cartesian`・`corexz`・`hybrid_corexy`（`[dual_carriage]` は使えません） |
 | `max_velocity` | （必須） | mm/s |
 | `max_accel` | （必須） | mm/s² |
 | `minimum_cruise_ratio` | 0.5 | |

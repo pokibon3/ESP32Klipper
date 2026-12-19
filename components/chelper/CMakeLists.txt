@@ -14,6 +14,7 @@ set(CHELPER_SRCS
     ${KLIPPER_CHELPER_DIR}/steppersync.c
     ${KLIPPER_CHELPER_DIR}/msgblock.c
     ${KLIPPER_CHELPER_DIR}/kin_corexy.c
+    ${KLIPPER_CHELPER_DIR}/kin_corexz.c
     ${KLIPPER_CHELPER_DIR}/kin_cartesian.c
     ${KLIPPER_CHELPER_DIR}/kin_shaper.c
     ${CMAKE_CURRENT_LIST_DIR}/port/pyhelper_port.c
