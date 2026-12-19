@@ -63,6 +63,51 @@ gcode:
 
 ホスト側（klippy）を C++ で書き直しています。動きの計算（trapq、itersolve、stepcompress、Input Shaper）は本家の C コードを改造せずに使っているので、同じ printer.cfg から同じステップが出ます。MCU は Klipper 純正のファームのままです。
 
+**星取表**（○ 使える、△ 一部だけ、× 無い）
+
+| 区分 | 機能 | 本家 Klipper | ESP32Klipper | 備考 |
+| --- | --- | :-: | :-: | --- |
+| 動作環境 | Raspberry Pi などの Linux なしで動く | × | ○ | ホストは ESP32 の上の C++ |
+| | MCU のファーム | ○ | ○ | Klipper 純正のまま |
+| | 複数の MCU、`[mcu host]` | ○ | × | |
+| 動きの計算 | trapq、itersolve、stepcompress | ○ | ○ | 本家の C コードを改造せずに使う |
+| | 運動学 `corexy`、`cartesian` | ○ | ○ | |
+| | その他の運動学（delta、corexz、hybrid_corexy、polar など） | ○ | × | |
+| | Input Shaper | ○ | △ | `[input_shaper]` に値を書けば使える。共振測定は無い |
+| | 共振測定（加速度センサー、`TEST_RESONANCES`、`SHAPER_CALIBRATE`） | ○ | × | |
+| | 円弧（G2/G3、`[gcode_arcs]`） | ○ | × | |
+| | `gear_ratio` | ○ | × | 起動時にエラー |
+| ステッパー | TMC2209（UART） | ○ | ○ | `SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
+| | ほかの TMC（2208、2130、2240、5160） | ○ | × | |
+| | センサレス原点復帰（`diag_pin`） | ○ | ○ | |
+| | TMC の位相オフセットの追跡、StallGuard の連続取得 | ○ | × | |
+| | 原点復帰（G28、`[homing_override]`） | ○ | ○ | |
+| | `[safe_z_home]` | ○ | × | |
+| | `FORCE_MOVE`、`SET_STEPPER_ENABLE` | ○ | × | |
+| ペン・出力 | `[output_pin]`、`[pwm_tool]` | ○ | △ | `hardware_pwm` は無い |
+| | `[servo]` | ○ | × | |
+| | `[fan]`、`[neopixel]` | ○ | × | M106/M107 は何もしない（エラーにしない） |
+| 3D プリンター | 押出機、ヒーター、温度 | ○ | × | M104/M105/M140 は何もしない（エラーにしない） |
+| | `[bed_mesh]`、プローブ、Z の傾き補正 | ○ | × | |
+| G-code・マクロ | 移動・状態の基本の G-code（G0/G1/G4/G28/G90/G91/G92、M114 など） | ○ | ○ | 一覧は下の表 |
+| | `[gcode_macro]`（Jinja2） | ○ | △ | 必要な部分だけ C++ で実装。`{% macro %}`、`{% include %}` は無い |
+| | `SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE` | ○ | ○ | |
+| | `[delayed_gcode]` | ○ | × | |
+| | M117/M118、`RESPOND`、`STATUS`、`HELP` | ○ | × | |
+| | `RESTART`、`FIRMWARE_RESTART` | ○ | ○ | |
+| | 非常停止（M112） | ○ | ○ | |
+| | `[exclude_object]` | ○ | × | |
+| 設定ファイル | printer.cfg | ○ | ○ | 知らないセクションは警告して読み飛ばす（本家はエラー） |
+| | `[include]` | ○ | × | printer.cfg は 1 ファイルにまとめる |
+| | `SAVE_CONFIG` | ○ | × | |
+| ファイル印刷 | `[virtual_sdcard]`（M20〜M27、`SDCARD_PRINT_FILE`） | ○ | ○ | |
+| | `[pause_resume]`、`[print_stats]`、`CANCEL_PRINT` | ○ | ○ | |
+| | `[idle_timeout]`（待機が続くとモーターを止める） | ○ | × | 状態の問い合わせにだけ答える |
+| Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。温度・Web カメラ・更新管理は空の結果 |
+| | Mainsail | ○ | ○ | ESP32-S3 のボード |
+| | 本体の画面 | △ | ○ | 本家は `[display]` の LCD か別の KlipperScreen。ここはタッチ画面（CYD、CoreS3、JC3248W535）と AtomS3R の画面 |
+| | WiFi の設定ページ、アクセスポイント | × | ○ | 本家は Linux の設定 |
+
 **printer.cfg のセクション**
 
 | 区分 | セクション |
@@ -80,9 +125,9 @@ gcode:
 | モータ・ペン | M18、M84、`SET_PIN`、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
 | マクロ | `[gcode_macro]` の命令、`SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE`、`rename_existing` |
-| 非常停止 | M112 |
+| 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART` |
 | 何もしない | M104、M105、M106、M107、M140（温度・ファン。エラーにしない） |
-| 無いもの | G2/G3（円弧）、M117/M118、`RESPOND`、`STATUS`、`HELP`、`RESTART`/`FIRMWARE_RESTART`（G-code としては無い。画面の Restart と Mainsail のボタンは使える）、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
+| 無いもの | G2/G3（円弧）、M117/M118、`RESPOND`、`STATUS`、`HELP`、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
 
 **マクロ（Jinja2）**：本家は Python の Jinja2 を使いますが、ここでは必要な部分だけを C++ で実装しています。`{% if/elif/else %}`、`{% for %}`（`loop.*`）、`{% set %}`、コメント、空白制御、Python と同じ演算と文字列の書式、`printer.*`、`params`、よく使うフィルタ（`default`、`float`、`int`、`round`、`lower`、`upper`、`length`、`join`、`min`、`max` など）。マクロの定義、`{% macro %}`、`{% include %}` などは使えません。
 
