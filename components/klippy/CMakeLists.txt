@@ -11,7 +11,8 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode_macro.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/virtual_sdcard.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/status.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/src/status.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/timers.cpp)
 
 if(ESP_PLATFORM)
     idf_component_register(

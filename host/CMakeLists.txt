@@ -51,6 +51,10 @@ target_link_libraries(m4_macro_test PRIVATE link_tests)
 add_executable(gcode_parse_test gcode_parse_test.cpp)
 target_link_libraries(gcode_parse_test PRIVATE klippy)
 
+# Timers of the klippy task (reactor.py semantics)
+add_executable(timer_test timer_test.cpp)
+target_link_libraries(timer_test PRIVATE klippy)
+
 # M4: SD card print with pause/resume/cancel
 add_executable(m4_sdcard_test m4_sdcard_test.cpp)
 target_compile_options(m4_sdcard_test PRIVATE -O2 -ffp-contract=off)

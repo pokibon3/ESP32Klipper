@@ -173,9 +173,14 @@ Printer::Printer(const PrinterOptions &opt) : opt_(opt), mcu_("mcu")
             std::lock_guard<std::mutex> g(snapshot_lock_);
             last_error_ = m.substr(3);
             error_seq_++;
-            next_snapshot_ = 0.;
+            timers_.update_timer(snapshot_timer_, TimerList::NOW);
         }
     });
+    // Status copy for other tasks, 5 times per second
+    snapshot_timer_ = timers_.register_timer([this](double eventtime) {
+        publish_snapshot(eventtime);
+        return eventtime + 0.2;
+    }, TimerList::NOW);
     // Registered here, not in register_commands(): also after a
     // printer.cfg error, to restart once the file is fixed.  Klipper's
     // RESTART only reloads the host; here both restart the board, which
@@ -1009,6 +1014,7 @@ Printer::batch_pass()
     cbs.swap(batch_callbacks_);
     if (ready_ && mq_->flush_timer_active())
         mq_->flush_handler(0.);
+    timers_.run(monotonic());
     for (auto &cb : cbs)
         if (ready_)
             cb();
@@ -1078,8 +1084,8 @@ Printer::service()
               toolhead_ ? toolhead_->print_time() : 0.);
     last_service_ = now;
     mcu_.tick(now);
-    if (now >= next_snapshot_)
-        publish_snapshot(now);
+    if (!in_flush_)
+        timers_.run(now);
     run_calls();
     double t1 = monotonic();
     stats_.tick_s += t1 - now;
@@ -1140,7 +1146,6 @@ Printer::service()
 void
 Printer::publish_snapshot(double now)
 {
-    next_snapshot_ = now + 0.2;
     PrinterSnapshot s;
     s.ready = is_ready();
     s.state_message = state_message();

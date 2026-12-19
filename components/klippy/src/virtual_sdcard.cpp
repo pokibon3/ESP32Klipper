@@ -330,7 +330,7 @@ Printer::run_pending()
         publish_snapshot(monotonic());
         bool ok = gcode_.run_script(p.script, &err);
         running_cmd_ = false;
-        next_snapshot_ = 0.;
+        timers_.update_timer(snapshot_timer_, TimerList::NOW);
         if (!ok)
             gcode_.respond_raw("!! " + err);
         if (p.done)

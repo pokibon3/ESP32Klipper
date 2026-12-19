@@ -301,3 +301,13 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 6. 本家のバッチモードは、最後に送った命令の書き出しの前にシリアルキューを止めることがあり、出力の終わり（最後のモーター停止など）が抜ける。`tools/klipper_ref/run_klippy.py` でキューが空になるのを待ってから閉じる（Klipper 本体は無改造）。こちらも同じ問題があったので直した
 
 **通常モードで直したこと**：ステップの履歴（原点復帰でトリガーの時刻の位置を求めるのに使う）の保持時間を、本家と同じく MCU の時刻から数える。以前は送り出しの時刻から数えていたため、drip の後に送り出しが 0.4 秒ほど先行すると、トリガーの時刻の履歴が読む前に消え、原点の位置が数 mm ずれることがあった（`m4_homing_test` がときどき失敗した）。TMC の初期化は、最初の G0/G1/G28 の前に、それまでの命令を送り切ってから済ませる（本家は最初のステップの時にリアクタのコールバックで行うが、こちらではその間ホストが 0.5 秒ほど止まる。時刻の決まった命令が止まっている間に過去になると、MCU が「Timer too close」で止まる。実機で `homing_override` の `M106` の後に起きた）。
+
+## タイマー（2026-12-19）
+
+`Printer::timers()` は本家の `reactor.py` のタイマーと同じ使い方ができる（`register_timer` / `update_timer` / `unregister_timer` / `register_callback`、`components/klippy/include/klippy/timers.hpp`）。コールバックは現在の時刻を受け取り、次に動く時刻（止めるなら `TimerList::NEVER`）を返す。動くのは `service()` の中（コマンドが MCU を待っている間も）と、バッチモードの `batch_pass()` の中。本家と同じく、登録した順に動き、動いている最中に登録したタイマーは次の回から動く。
+
+本家と違い、コールバックの中で待つ（`service()` を呼ぶ）と、その間ほかのタイマーは動かない（greenlet がないため）。コールバックは処理をしてすぐ戻り、G-code を動かすときは `submit_script()` で G-code の列に入れる。今の利用者は、状態のコピー（`snapshot()`、0.2 秒ごと）だけ。`[idle_timeout]`、`[delayed_gcode]`、ヒーターの制御が次に使う。
+
+```sh
+./build/host/timer_test
+```

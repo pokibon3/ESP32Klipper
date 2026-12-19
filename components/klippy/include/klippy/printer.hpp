@@ -29,6 +29,7 @@
 #include "klippy/gcode.hpp"
 #include "klippy/jinja.hpp"
 #include "klippy/mcu_endstop.hpp"
+#include "klippy/timers.hpp"
 #include "klippy/tmc2209.hpp"
 #include "klippy_lite/motion.hpp"
 #include "mcu_link/mcu.hpp"
@@ -190,8 +191,8 @@ public:
     void finish_batch();
     // Batch mode: one pass of the reactor timers after each 4096-byte
     // chunk of G-code input (gcode.py _process_data, reactor.py
-    // _check_timers): the flush timer, then the callbacks registered
-    // before this pass
+    // _check_timers): the flush timer, the timers (timers()), then the
+    // callbacks registered before this pass
     void batch_pass();
     // [mcu] serial / baud from printer.cfg (ESP32: "uart:<n>:<tx>:<rx>")
     const std::string &mcu_serial() const { return mcu_serial_; }
@@ -218,6 +219,10 @@ public:
     void service();
     // toolhead.wait_moves() (M400)
     void wait_moves();
+    // reactor.py timers (klippy task only).  They run in service(), so also
+    // while a command waits for the MCU, and in batch mode once per
+    // batch_pass().  See klippy/timers.hpp.
+    TimerList &timers() { return timers_; }
 
     // Main loop of the klippy task: runs submitted commands, the SD card
     // print (virtual_sdcard work timer) and background work.  Call it
@@ -379,7 +384,8 @@ private:
     // Status copy for other tasks
     std::mutex snapshot_lock_;
     PrinterSnapshot snapshot_;
-    double next_snapshot_ = 0.;
+    TimerList timers_;
+    TimerList::Handle snapshot_timer_;
     std::string last_error_;
     uint32_t error_seq_ = 0;
     void publish_snapshot(double now);
