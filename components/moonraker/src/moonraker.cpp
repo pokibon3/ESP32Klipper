@@ -872,6 +872,8 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
 void
 Moonraker::tick()
 {
+    db_flush();
+
     // G-code responses
     std::deque<std::string> lines;
     {
@@ -1053,20 +1055,51 @@ Moonraker::db_load()
         db_ = v;
 }
 
+// The database changed: tick() writes it (db_flush)
 void
 Moonraker::db_save()
 {
-    if (!config_ || opt_.database_file.empty() || !config_->writable())
-        return;
-    std::string text;
+    std::lock_guard<std::mutex> g(lock_);
+    db_dirty_ = true;
+}
+
+// Write the database, once the toolhead stands still.  On the ESP32 a
+// write to the internal flash stops the cache of both cores, and with it
+// the klippy task, for ~0.5 s: while moving, the MCU shuts down ("Timer
+// too close").  Mainsail writes its console history to the database on
+// every command typed, so this happened mid-print.  Written on the klippy
+// task, so that no move starts while it writes.
+void
+Moonraker::db_flush()
+{
     {
         std::lock_guard<std::mutex> g(lock_);
-        text = json_dump(db_);
+        if (!db_dirty_)
+            return;
     }
-    std::string err;
-    auto w = config_->create(opt_.database_file, &err);
-    if (w && w->write(text.data(), text.size()))
-        w->close();
+    if (!config_ || opt_.database_file.empty() || !config_->writable())
+        return;
+    p_.run_on_klippy([&] {
+        auto names = p_.object_names();
+        auto state = [&](const char *obj) {
+            if (std::find(names.begin(), names.end(), obj) == names.end())
+                return std::string();
+            return jget_str(p_.get_status(obj), "state");
+        };
+        if (state("print_stats") == "printing"
+            || state("idle_timeout") == "Printing")
+            return;
+        std::string text;
+        {
+            std::lock_guard<std::mutex> g(lock_);
+            text = json_dump(db_);
+            db_dirty_ = false;
+        }
+        std::string err;
+        auto w = config_->create(opt_.database_file, &err);
+        if (w && w->write(text.data(), text.size()))
+            w->close();
+    }, 30.);
 }
 
 } // namespace kl

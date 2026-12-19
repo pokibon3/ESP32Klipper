@@ -107,6 +107,7 @@ private:
                     std::string *rel);
     void db_load();
     void db_save();
+    void db_flush();
     void record_history(const JValue &print_stats);
 
     Printer &p_;
@@ -117,6 +118,7 @@ private:
     std::map<int, Conn> conns_;
     std::deque<std::string> gcode_queue_, gcode_store_;
     JValue db_;
+    bool db_dirty_ = false; // db_ changed, not written yet (lock_)
     std::vector<JValue> history_;
     uint32_t next_job_ = 1;
     std::string last_print_state_, last_klippy_state_;

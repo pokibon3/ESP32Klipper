@@ -665,7 +665,7 @@ PC 側で開いた Mainsail から接続する使い方も許す（CORS を許�
 | 状態 | `printer.objects.list`、`printer.objects.query`、`printer.objects.subscribe`、`notify_status_update` | 実装 |
 | 操作 | `printer.gcode.script`、`printer.gcode.help`、`printer.print.start/pause/resume/cancel`、`printer.emergency_stop`、`printer.restart`、`printer.firmware_restart`、`notify_gcode_response` | 実装 |
 | ファイル | `server.files.list`、`get_directory`、`metadata`、`roots`、`post_directory`、`delete_directory`、`move`、`copy`、`delete_file`、HTTP のアップロードとダウンロード、`notify_filelist_changed` | 実装（`gcodes` と `config` ルート。プロッターは `www` ルートも：Mainsail を配信するフォルダで、Web ページを足すのに使う） |
-| データベース | `server.database.list/get_item/post_item/delete_item` | SD 上の JSON ファイルで実装。Mainsail の UI 設定が入る |
+| データベース | `server.database.list/get_item/post_item/delete_item` | SD（または内部フラッシュ）上の JSON ファイルで実装。Mainsail の UI 設定やコンソールの履歴が入る。印刷中や動いている間はメモリだけを変え、止まってから書く |
 | 履歴 | `server.history.list/totals` | 簡易実装（直近 N 件） |
 | 空応答 | `server.temperature_store`、`server.gcode_store`、`server.webcams.list`、`machine.update.status`、`server.announcements.list`、`server.job_queue.status` | 空の結果を返す |
 | システム | `machine.system_info`、`machine.proc_stats` | ESP32 の情報（ヒープ、タスク、WiFi）を詰める |

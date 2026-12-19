@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <sys/stat.h>
@@ -379,6 +380,79 @@ start_boot_screen()
 #endif
 
 /****************************************************************
+ * G-code responses on the console
+ ****************************************************************/
+
+namespace console_out {
+
+#if CONFIG_SPIRAM
+static const size_t MAX_BYTES = 32 * 1024;
+#else
+static const size_t MAX_BYTES = 4 * 1024;
+#endif
+
+static std::mutex lock;
+static std::deque<std::string> queue;
+static size_t queued_bytes = 0, dropped = 0;
+static TaskHandle_t task = nullptr;
+
+static void
+task_fn(void *)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        for (;;) {
+            std::string m;
+            size_t lost = 0;
+            {
+                std::lock_guard<std::mutex> g(lock);
+                if (queue.empty())
+                    break;
+                m = std::move(queue.front());
+                queue.pop_front();
+                queued_bytes -= m.size();
+                lost = dropped;
+                dropped = 0;
+            }
+            // The global stream: ConsoleMute (later) redirects it, and a
+            // task's own stdout keeps what it was when the task started
+            FILE *out = _GLOBAL_REENT->_stdout;
+            if (lost)
+                fprintf(out, "// (%u responses not shown on the console)\n",
+                        (unsigned)lost);
+            fprintf(out, "%s\n", m.c_str());
+            fflush(out);
+        }
+    }
+}
+
+// Start the printing task (before the first push)
+static void
+start()
+{
+    xTaskCreatePinnedToCore(task_fn, "console", 4096, nullptr, 1, &task, 0);
+}
+
+// GCodeDispatch responder (klippy task): queue, never wait.  When the
+// console cannot keep up, new responses are dropped (and counted).
+static void
+push(const std::string &m)
+{
+    {
+        std::lock_guard<std::mutex> g(lock);
+        if (queued_bytes + m.size() > MAX_BYTES) {
+            dropped++;
+            return;
+        }
+        queue.push_back(m);
+        queued_bytes += m.size();
+    }
+    xTaskNotifyGive(task);
+}
+
+} // namespace console_out
+
+/****************************************************************
  * Console sharing with the MCU link (simulated MCU)
  ****************************************************************/
 
@@ -527,6 +601,12 @@ klippy_task(void *)
     opt.queuing.history_expire = 2.0;
 #endif
     static kl::Printer p(opt);
+    // G-code responses on the console, printed by a low priority task:
+    // printed by the klippy task, they stalled it (a 2.3 KB HELP took
+    // ~0.23 s on the AtomS3R's USB console while plotting -> "Timer too
+    // close")
+    console_out::start();
+    p.gcode().set_responder(console_out::push);
     // FIRMWARE_RESTART / RESTART G-code: restart from another task so the
     // command's reply still goes out
     p.set_restart_handler([] {
