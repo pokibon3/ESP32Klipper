@@ -380,3 +380,17 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 本家との比較：`tools/klipper_ref/cases/corexz.cfg`・`hybrid_corexy.cfg`（`messages.cfg` の運動学だけを変えたもの）と `messages.cfg` で `kinematics.gcode`（原点復帰、XYZ の同時移動、円弧、相対移動）。どれも一致する。
 
 既知の差（まだ直していない）：動いた後の G28 では、こちらは原点復帰の最初の `queue_step` を `stepper_stop_on_trigger` より先に送り、本家は後に送る。MCU では trsync が時刻で動くので動きは同じ。直前に G4 を入れても変わらない。`kinematics.gcode` は、このため原点復帰を最初だけにしている。
+
+## `[pwm_tool]` のハードウェア PWM と `maximum_mcu_duration`（2026-12-20）
+
+`[pwm_tool]` の部分を本家の `pwm_tool.py` `MCU_queued_pwm` に合わせて書き直した（`output_pin.cpp` の `queued_pwm_*`）。
+
+- `hardware_pwm: True`：`config_pwm_out`（`PWM_MAX` で値を換算）と `queue_pwm_out`。前は設定エラーにしていた
+- `maximum_mcu_duration`：前は MCU の設定に書くだけで、値の送り直し（`_gen_intermediate_updates()`）が無かった。値が既定値（`shutdown_value`）と違う間に送らないままこの時間が過ぎると、MCU は止まる。いまは本家と同じく、動きの flush ごとに送り直す
+- 範囲は本家と同じ（`maximum_mcu_duration` は 0.5 以上 3 以下。前は 0 も受け付けていた）
+
+バッチ実行の終わり（`finish_batch()`）で、本家のリアクタと同じく flush タイマーをもう一度動かすようにした。これが無いと、最後の送り直しが出ない。
+
+本家との比較：`tools/klipper_ref/cases/pwm_tool.cfg` で `pwm_tool.gcode`（ハードウェア PWM と、反転ピン・`scale`・`maximum_mcu_duration` 付きのハードウェア PWM、`maximum_mcu_duration` 付きのソフトウェア PWM。送り直しが要る長い待ちを含む）。一致する。設定エラー3種（範囲、ソフトウェア PWM の `shutdown_value`、開始値と停止値の不一致）の文面も一致する。
+
+まだ無いもの：同じピンを2か所に書いたときの本家のエラー（`pin gpio28 used multiple times in config`）。こちらは何も言わない。

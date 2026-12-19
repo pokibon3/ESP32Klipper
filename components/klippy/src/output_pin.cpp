@@ -23,25 +23,22 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
     op->pwm_tool = pwm_tool;
     if (!parse_pin(sec.get("pin"), true, false, &op->pin, err))
         return false;
-    op->hardware_pwm = sec.getboolean("hardware_pwm", false);
-    if (pwm_tool && op->hardware_pwm) {
-        *err = "hardware_pwm is not supported yet in [pwm_tool] ("
-               + sec.get_name() + ")";
-        return false;
+    if (pwm_tool) {
+        // pwm_tool.py PrinterOutputPin.__init__ (this order)
+        op->cycle_time = sec.getfloat("cycle_time", 0.100, NAN, 3., 0.);
+        op->hardware_pwm = sec.getboolean("hardware_pwm", false);
+    } else {
+        op->hardware_pwm = sec.getboolean("hardware_pwm", false);
     }
     if (!pwm_tool)
         op->is_pwm = sec.getboolean("pwm", false);
     if (op->is_pwm) {
-        op->cycle_time = sec.getfloat("cycle_time", 0.100, NAN, 3., 0.);
+        if (!pwm_tool)
+            op->cycle_time = sec.getfloat("cycle_time", 0.100, NAN, 3., 0.);
         op->scale = sec.getfloat("scale", 1., NAN, NAN, 0.);
     }
-    if (pwm_tool) {
-        op->max_duration = sec.getfloat("maximum_mcu_duration", 0., 0., 3.);
-        if (op->max_duration > 0. && op->max_duration < 0.5) {
-            *err = "maximum_mcu_duration must be at least 0.5 or 0";
-            return false;
-        }
-    }
+    if (pwm_tool)
+        op->max_duration = sec.getfloat("maximum_mcu_duration", 0., .500, 3.);
     op->last_value = sec.getfloat("value", 0., 0., op->scale) / op->scale;
     double shutdown = sec.getfloat("shutdown_value", 0., 0., op->scale)
                       / op->scale;
@@ -86,27 +83,7 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
         output_pins_.push_back(std::move(op));
         return true;
     }
-    mcu_.register_config_callback([this, p] {
-        // MCU_queued_pwm._build_config()
-        double pt = mcu_.estimated_print_time(monotonic());
-        p->last_clock = mcu_.print_time_to_clock(pt + 0.200);
-        int64_t cycle_ticks = mcu_.seconds_to_clock(p->cycle_time);
-        int64_t duration_ticks = mcu_.seconds_to_clock(p->max_duration);
-        mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s value=%d"
-                                " default_value=%d max_duration=%d", p->oid,
-                                p->pin.pin.c_str(), p->start_value >= 1.,
-                                p->shutdown_value >= .5, (int)duration_ticks));
-        p->default_value = (int64_t)(p->shutdown_value >= .5) * cycle_ticks;
-        mcu_.add_config_cmd(fmt("set_digital_out_pwm_cycle oid=%d"
-                                " cycle_ticks=%d", p->oid, (int)cycle_ticks));
-        p->pwm_max = (double)cycle_ticks;
-        p->last_pwm = (int64_t)(p->start_value * p->pwm_max + .5);
-        mcu_.add_config_cmd(fmt("queue_digital_out oid=%d clock=%u on_ticks=%d",
-                                p->oid, (unsigned)(p->last_clock & 0xffffffff),
-                                (int)p->last_pwm), true);
-        p->set_cmd_tag = mcu_.command_tag(
-            "queue_digital_out oid=%c clock=%u on_ticks=%u");
-    });
+    mcu_.register_config_callback([this, p] { queued_pwm_config(*p); });
     gcode_.register_mux_command(
         "SET_PIN", "PIN", op->name,
         [this, p](GCodeCommand &g, std::string *err) {
@@ -115,22 +92,11 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
                 return false;
             value /= p->scale;
             toolhead_->register_lookahead_callback([this, p, value](double pt) {
+                // PrinterOutputPin._set_pin()
                 if (value == p->last_value)
                     return;
                 pt = std::max(pt, p->last_print_time);
-                // MCU_queued_pwm.set_pwm()
-                uint64_t clock = (uint64_t)mcu_.print_time_to_clock(pt);
-                double v = p->pin.invert ? 1. - value : value;
-                int64_t pwm = (int64_t)(std::max(0., std::min(1., v))
-                                        * p->pwm_max + .5);
-                p->last_clock = clock = std::max(p->last_clock, clock);
-                p->last_pwm = pwm;
-                uint32_t data[4] = {(uint32_t)p->set_cmd_tag, (uint32_t)p->oid,
-                                    (uint32_t)(clock & 0xffffffff),
-                                    (uint32_t)pwm};
-                syncemitter_queue_msg(p->se, clock, data, 4);
-                mq_->note_mcu_movequeue_activity(
-                    clock / mcu_.mcu_freq(), false);
+                queued_pwm_set(*p, pt, value);
                 p->last_value = value;
                 p->last_print_time = pt;
             });
@@ -321,6 +287,104 @@ Printer::output_pin_async_request(OutputPin &p, double value,
         if (action != OutputPin::REPEAT)
             break;
     }
+}
+
+} // namespace kl
+
+namespace kl {
+
+/****************************************************************
+ * MCU_queued_pwm (pwm_tool.py)
+ ****************************************************************/
+
+void
+Printer::queued_pwm_config(OutputPin &p)
+{
+    // MCU_queued_pwm._build_config()
+    double pt = mcu_.estimated_print_time(monotonic());
+    p.last_clock = mcu_.print_time_to_clock(pt + 0.200);
+    int64_t cycle_ticks = mcu_.seconds_to_clock(p.cycle_time);
+    p.duration_ticks = mcu_.seconds_to_clock(p.max_duration);
+    if (p.duration_ticks) {
+        OutputPin *pp = &p;
+        mq_->register_flush_callback(
+            [this, pp](double must_flush_time, double) {
+                // _flush_notification()
+                queued_pwm_intermediate(
+                    *pp, mcu_.print_time_to_clock(must_flush_time));
+            }, false);
+    }
+    if (p.hardware_pwm) {
+        p.pwm_max = mcu_.parser().get_constant_float("PWM_MAX");
+        p.default_value = (int64_t)(p.shutdown_value * p.pwm_max);
+        mcu_.add_config_cmd(fmt("config_pwm_out oid=%d pin=%s cycle_ticks=%d"
+                                " value=%d default_value=%d max_duration=%d",
+                                p.oid, p.pin.pin.c_str(), (int)cycle_ticks,
+                                (int)(p.start_value * p.pwm_max),
+                                (int)p.default_value, (int)p.duration_ticks));
+        p.last_pwm = (int64_t)(p.start_value * p.pwm_max + 0.5);
+        mcu_.add_config_cmd(fmt("queue_pwm_out oid=%d clock=%u value=%d",
+                                p.oid, (unsigned)(p.last_clock & 0xffffffff),
+                                (int)p.last_pwm),
+                            false, true);
+        p.set_cmd_tag = mcu_.command_tag("queue_pwm_out oid=%c clock=%u"
+                                         " value=%hu");
+        return;
+    }
+    // Software PWM
+    mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s value=%d"
+                            " default_value=%d max_duration=%d", p.oid,
+                            p.pin.pin.c_str(), p.start_value >= 1.,
+                            p.shutdown_value >= .5, (int)p.duration_ticks));
+    p.default_value = (int64_t)(p.shutdown_value >= .5) * cycle_ticks;
+    mcu_.add_config_cmd(fmt("set_digital_out_pwm_cycle oid=%d"
+                            " cycle_ticks=%d", p.oid, (int)cycle_ticks));
+    p.pwm_max = (double)cycle_ticks;
+    p.last_pwm = (int64_t)(p.start_value * p.pwm_max + .5);
+    mcu_.add_config_cmd(fmt("queue_digital_out oid=%d clock=%u on_ticks=%d",
+                            p.oid, (unsigned)(p.last_clock & 0xffffffff),
+                            (int)p.last_pwm), true);
+    p.set_cmd_tag = mcu_.command_tag(
+        "queue_digital_out oid=%c clock=%u on_ticks=%u");
+}
+
+void
+Printer::queued_pwm_send_update(OutputPin &p, uint64_t clock, int64_t val)
+{
+    // MCU_queued_pwm._send_update()
+    p.last_clock = clock = std::max(p.last_clock, clock);
+    p.last_pwm = val;
+    uint32_t data[4] = {(uint32_t)p.set_cmd_tag, (uint32_t)p.oid,
+                        (uint32_t)(clock & 0xffffffff), (uint32_t)val};
+    syncemitter_queue_msg(p.se, clock, data, 4);
+    // Notify toolhead so that it will flush this update
+    uint64_t wakeclock = clock;
+    if (p.last_pwm != p.default_value)
+        wakeclock += p.duration_ticks; // Continue flushing to resend time
+    mq_->note_mcu_movequeue_activity(wakeclock / mcu_.mcu_freq(), false);
+}
+
+void
+Printer::queued_pwm_intermediate(OutputPin &p, uint64_t clock)
+{
+    // MCU_queued_pwm._gen_intermediate_updates()
+    if (p.last_pwm == p.default_value)
+        return;
+    while (clock >= p.last_clock + (uint64_t)p.duration_ticks)
+        queued_pwm_send_update(p, p.last_clock + p.duration_ticks, p.last_pwm);
+}
+
+void
+Printer::queued_pwm_set(OutputPin &p, double print_time, double value)
+{
+    // MCU_queued_pwm.set_pwm()
+    uint64_t clock = (uint64_t)mcu_.print_time_to_clock(print_time);
+    if (p.pin.invert)
+        value = 1. - value;
+    int64_t v = (int64_t)(std::max(0., std::min(1., value)) * p.pwm_max + .5);
+    if (p.duration_ticks)
+        queued_pwm_intermediate(p, clock - 1);
+    queued_pwm_send_update(p, clock, v);
 }
 
 } // namespace kl

@@ -1,0 +1,22 @@
+; [pwm_tool] hardware PWM and maximum_mcu_duration:
+; compare.py cases/pwm_tool.cfg cases/pwm_tool.gcode
+G28
+G90
+G1 X20 Y20 F6000
+SET_PIN PIN=HWTOOL VALUE=0.5
+SET_PIN PIN=HWINV VALUE=7.5
+SET_PIN PIN=SOFTDUR VALUE=1
+G1 X60 Y20
+G1 X60 Y60
+; held on longer than maximum_mcu_duration: resent
+G4 P2500
+SET_PIN PIN=HWTOOL VALUE=1
+SET_PIN PIN=SOFTDUR VALUE=0.25
+G1 X20 Y60
+G4 P1200
+SET_PIN PIN=HWTOOL VALUE=0
+SET_PIN PIN=HWINV VALUE=3
+SET_PIN PIN=SOFTDUR VALUE=0
+G1 X20 Y20
+G4 P1500
+M400

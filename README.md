@@ -84,7 +84,7 @@ gcode:
 | | 原点復帰（G28、`[homing_override]`） | ○ | ○ | |
 | | `[safe_z_home]` | ○ | × | |
 | | `[force_move]`（`FORCE_MOVE`、`STEPPER_BUZZ`）、`SET_STEPPER_ENABLE` | ○ | ○ | 本家と同じく `FORCE_MOVE`・`SET_KINEMATIC_POSITION` は `enable_force_move: True` のときだけ |
-| ペン・出力 | `[output_pin]`、`[pwm_tool]` | ○ | ○ | `hardware_pwm` は `[output_pin]` だけ（`[pwm_tool]` は未対応） |
+| ペン・出力 | `[output_pin]`、`[pwm_tool]` | ○ | ○ | `hardware_pwm`、`[pwm_tool]` の `maximum_mcu_duration` も |
 | | `[servo]` | ○ | ○ | `SET_SERVO` |
 | | `[fan]` | ○ | ○ | M106/M107。`hardware_pwm`、`enable_pin`、`kick_start_time` など。回転数（`tachometer_pin`）は無い |
 | | `[neopixel]` | ○ | × | |

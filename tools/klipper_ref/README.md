@@ -39,6 +39,7 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/tmc2208.cfg tools/k
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/corexz.cfg tools/klipper_ref/cases/kinematics.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/hybrid_corexy.cfg tools/klipper_ref/cases/kinematics.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/kinematics.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/pwm_tool.cfg tools/klipper_ref/cases/pwm_tool.gcode
 ```
 
 **注意**：本家はバッチモードでも一部のタイマー（先読みの準備など）を実時間で動かすので、パソコンが忙しいと、まれに本家の側の出力が変わり、比較が一致しないことがあります（2026-12-19 に四角形で 20 回に 1 回ほど。ESP32Klipper の側は 20 回とも同じだった）。一致しないときは、もう一度走らせて確かめます。

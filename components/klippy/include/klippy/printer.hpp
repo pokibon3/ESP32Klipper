@@ -294,6 +294,11 @@ private:
     bool load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err);
     void output_pin_flush(OutputPin &p, double must_flush_time);
     // mcu.py MCU_pwm / MCU_digital_out: config commands, set_pwm()
+    // pwm_tool.py MCU_queued_pwm ([pwm_tool])
+    void queued_pwm_config(OutputPin &p);
+    void queued_pwm_send_update(OutputPin &p, uint64_t clock, int64_t val);
+    void queued_pwm_intermediate(OutputPin &p, uint64_t clock);
+    void queued_pwm_set(OutputPin &p, double print_time, double value);
     void output_pin_config(OutputPin &p);
     void output_pin_send(OutputPin &p, double print_time, double value);
     // GCodeRequestQueue: request queue, flush callback, async request

@@ -505,6 +505,7 @@ Printer::finish_batch()
     fan_request_restart(print_time);
     toolhead_->dwell(0.500);
     wait_moves();
+    batch_pass(); // the reactor runs the kicked flush timer once more
     fprintf(stderr, "Exiting (print time %.3fs)\n", toolhead_->print_time());
 }
 

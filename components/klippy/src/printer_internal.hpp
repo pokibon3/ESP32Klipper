@@ -39,6 +39,7 @@ struct Printer::OutputPin {
     double last_print_time = 0.;
     uint64_t last_clock = 0;
     int64_t last_pwm = 0, default_value = 0;
+    int64_t duration_ticks = 0; // [pwm_tool] maximum_mcu_duration
     double mcu_last_value = 0.; // MCU_pwm._last_value (after invert)
     double pwm_max = 0.;
     int32_t set_cmd_tag = -1;

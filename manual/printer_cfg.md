@@ -140,11 +140,12 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 ### 4.6 `[output_pin 名前]` と `[pwm_tool 名前]`
 
-使えるオプション：`pin` `value` `shutdown_value` `cycle_time` `scale` `maximum_mcu_duration`（`[output_pin]` は `pwm` も読みます）
+使えるオプション：`pin` `value` `shutdown_value` `cycle_time` `scale` `hardware_pwm`、`[pwm_tool]` は `maximum_mcu_duration`、`[output_pin]` は `pwm`
 
 - どちらも MCU のソフトウェア PWM（`queue_digital_out`）で動かします。オン・オフに使うなら本家と同じに動きます
-- `hardware_pwm: True`（MCU のハードウェア PWM）は `[output_pin]` だけで使えます。`[pwm_tool]` に書くとエラーになります
-- `shutdown_value` は 0 か 1 だけです
+- `hardware_pwm: True` で MCU のハードウェア PWM を使います（本家と同じ。使えるピンは MCU によります）
+- `shutdown_value` は、ソフトウェア PWM では 0 か 1 だけです（本家と同じ）
+- `[pwm_tool]` の `maximum_mcu_duration` を書くと、値が `shutdown_value` と違う間はその時間ごとに MCU へ送り直します（本家と同じ。途切れると MCU が止まります）
 - 値は `SET_PIN PIN=名前 VALUE=値` で変えます。動きの順番に合わせて切り替わります（本家と同じ）
 - 画面や Mainsail は、最初に書かれたピンをペンとして表示します。ペンのピンを一番先に書いてください
 
@@ -236,7 +237,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 ## 7. 警告とエラーの確かめ方
 
-- **エラー**（必須のオプションが無い、値が範囲外、`[include]`、`[pwm_tool]` の `hardware_pwm` など）：読み込みが止まり、画面の起動表示と起動ログに `printer.cfg error: ...` が出ます。MCU にはつなぎません
+- **エラー**（必須のオプションが無い、値が範囲外、`[include]` など）：読み込みが止まり、画面の起動表示と起動ログに `printer.cfg error: ...` が出ます。MCU にはつなぎません
 - **警告**（読み飛ばしたセクションやオプション）：起動ログに `warning: section [xxx] is not supported yet` や `warning: option [xxx] yyy is not supported` と出ます
 
 起動ログは USB のシリアルコンソールで見られます。PSRAM のあるボード（CoreS3、AtomS3R など）では `http://<IP>/server/files/klippy.log` でも見られます。
