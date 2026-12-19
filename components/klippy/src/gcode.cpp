@@ -432,9 +432,29 @@ GCodeDispatch::run_line(const std::string &line, std::string *err)
             }
         }
         // cmd_default(): quietly accept a few harmless commands
-        if (cmd == "M105" || cmd == "M21" || cmd == "M107" || cmd == "M140"
-            || cmd == "M104" || cmd == "M106")
+        if (cmd == "M105" || cmd == "M21")
             return true;
+        if (sp == std::string::npos) {
+            GCodeCommand gcmd(cmd, commandline, params);
+            double zero = 0., one = 1., s;
+            if (cmd == "M140" || cmd == "M104") {
+                // Don't warn about requests to turn off heaters when not
+                // present
+                if (!gcmd.get_float("S", &s, err, &zero))
+                    return false;
+                if (!s)
+                    return true;
+            } else if (cmd == "M107") {
+                // Don't warn about requests to turn off fan when fan not
+                // present
+                return true;
+            } else if (cmd == "M106") {
+                if (!gcmd.get_float("S", &s, err, &one))
+                    return false;
+                if (!s || fileinput)
+                    return true;
+            }
+        }
         respond_info("Unknown command:\"" + cmd + "\"");
         return true;
     }

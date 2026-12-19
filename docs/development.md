@@ -326,3 +326,15 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 ## 円弧（G2/G3、2026-12-19）
 
 本家の `gcode_arcs.py` を `gcode_arcs.cpp` に移した。`[gcode_arcs]` があるときだけ G2/G3 と G17/G18/G19 を登録し、円弧を `resolution`（既定 1mm）ごとの G1 に分けて、G1 と同じ処理（`cmd_G1`）に渡す。本家は計算した座標を Python の小数のまま G1 に渡すので、こちらも `%.17g`（読み戻すと同じ値になる桁数）で文字列にして渡す。仮想 MCU の命令は本家と一致する（`tools/klipper_ref/cases/arcs.gcode`：四分円、半円、全円、らせん、XZ・YZ 平面、G92 のあと、2136 命令）。R の指定、相対座標（G91）、I/J/K なしは本家と同じエラーにする。
+
+## ファン（`[fan]`、M106/M107）と hardware_pwm（2026-12-19）
+
+本家の `fan.py` を `fan.cpp` に移した。`[output_pin]` と同じ要求の列（本家の `GCodeRequestQueue`）を使い、M106/M107 は前の移動の時刻に合わせて出す。要求の列は `output_pin.cpp` の共通の処理にし、本家と同じく、要求ごとの処理（コールバック）が「捨てる」「やり直す」「繰り返す」を返せるようにした。ファンはこれで、止まっているファンを回し始めるときに `kick_start_time` 秒だけ全力で回す（`max_power`、`off_below`、`enable_pin` も本家と同じ）。回転数の読み取り（`tachometer_pin`）は無い（設定するとエラー）。
+
+`hardware_pwm` は `[output_pin]` と `[fan]` で使える（MCU の `config_pwm_out`、`queue_pwm_out`、値の上限は MCU の `PWM_MAX`）。`[pwm_tool]` ではまだ使えない（エラー）。仮想 MCU（`tools/sim_mcu`）にも RP2040 と同じハードウェア PWM（上限 32768）を足した。
+
+本家は、こうしたピンの命令を移動とは別の列で MCU にすぐ送る。こちらは移動と同じ列（`syncemitter`）に入れ、移動を送るときに一緒に送る。ただし、要求の列の外から送るもの（本家の `send_async_request`、バッチの終わりにファンを止める `gcode:request_restart`）は、後に移動が来ないこともあるので、本家と同じくすぐ送る。
+
+`[fan]` が無いときの M104・M140・M106・M107 は本家の `cmd_default` に合わせた。M104 S0、M140 S0、M107、M106 S0 は何もせず、それ以外は「Unknown command」と返す（バッチモードの M106 は本家と同じく何もしない）。
+
+本家との比較（`tools/klipper_ref/cases/`）：`fan.cfg`（ソフトウェア PWM）と `fan_hw.cfg`（ハードウェア PWM、有効化ピン、`max_power`、`off_below`、`kick_start_time`、`shutdown_speed`）で `fan.gcode`・`fan_end.gcode`、`fan_hw.cfg` で `hwpin.gcode`（`[output_pin]` のハードウェア PWM）、`messages.cfg` で `nofan.gcode`。すべて一致する。

@@ -411,7 +411,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 | ペン用 | `[pwm_tool]`（ソレノイド、既存機で使用）、`[output_pin]`、`[servo]`（代替）、`[gcode_macro]` | `[servo]` 以外は実装済み。`[servo]` は未実装 |
 | Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | `[pause_resume]`・`[idle_timeout]` は実装済み。`display_status` は状態オブジェクトだけ返す。`[respond]` は未実装 |
 | 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | 未実装（警告して読み飛ばす） |
-| あると便利 | `[fan]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[delayed_gcode]`、`[save_variables]` | 未実装（警告して読み飛ばす） |
+| あると便利 | `[fan]`（実装済み）、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[delayed_gcode]`、`[save_variables]` | 未実装（警告して読み飛ばす） |
 | 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす |
 
 **パーサ仕様**

@@ -152,6 +152,31 @@ gpio_out_write(struct gpio_out g, uint8_t val)
     set_level(&pins[g.pin], val);
 }
 
+// Hardware PWM, as on the RP2040: every pin, duty 0..PWM_MAX
+#define SIM_PWM_MAX (1<<15)
+DECL_CONSTANT("PWM_MAX", SIM_PWM_MAX);
+
+static uint32_t pwm_values[SIM_NUM_GPIO];
+
+struct gpio_pwm
+gpio_pwm_setup(uint8_t pin, uint32_t cycle_time, uint32_t val)
+{
+    struct sim_pin *p = get_pin(pin);
+    p->is_output = 1;
+    gpio_pwm_write((struct gpio_pwm){ .pin = pin }, val);
+    return (struct gpio_pwm){ .pin = pin };
+}
+
+void
+gpio_pwm_write(struct gpio_pwm g, uint32_t val)
+{
+    if (val > SIM_PWM_MAX)
+        val = SIM_PWM_MAX;
+    pwm_values[g.pin] = val;
+    // The level a slow reader would see most of the time
+    pins[g.pin].level = val * 2 >= SIM_PWM_MAX;
+}
+
 struct gpio_in
 gpio_in_setup(uint32_t pin, int8_t pull_up)
 {

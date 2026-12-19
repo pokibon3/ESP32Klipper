@@ -19,7 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 KLIPPER_SRCS = [
     "sched.c", "command.c", "basecmd.c", "debugcmds.c",
-    "initial_pins.c", "gpiocmds.c", "stepper.c", "endstop.c", "trsync.c",
+    "initial_pins.c", "gpiocmds.c", "pwmcmds.c", "stepper.c", "endstop.c",
+    "trsync.c",
     "generic/crc16_ccitt.c", "generic/alloc.c",
 ]
 # tmcuart_sim.c replaces src/tmcuart.c with emulated TMC2209 drivers

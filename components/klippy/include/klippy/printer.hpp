@@ -277,6 +277,7 @@ private:
     struct HomingOverride;
     struct IdleTimeout;
     struct DelayedGcode;
+    struct Fan;
     struct DisplayStatus;
 
     struct ShaperParams {
@@ -289,6 +290,19 @@ private:
     bool load_stepper(ConfigSection sec, char kin_axis, std::string *err);
     bool load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err);
     void output_pin_flush(OutputPin &p, double must_flush_time);
+    // mcu.py MCU_pwm / MCU_digital_out: config commands, set_pwm()
+    void output_pin_config(OutputPin &p);
+    void output_pin_send(OutputPin &p, double print_time, double value);
+    // GCodeRequestQueue: request queue, flush callback, async request
+    void output_pin_setup_queue(OutputPin &p);
+    void output_pin_queue_gcode_request(OutputPin &p, double value);
+    void output_pin_async_request(OutputPin &p, double value,
+                                  double print_time);
+    // fan.py (fan.cpp)
+    bool load_fan(std::set<std::string> *handled, std::string *err);
+    int fan_apply_speed(double print_time, double value,
+                        double *next_min_time); // an OutputPin::Action
+    void fan_request_restart(double print_time);
     bool load_input_shaper(ConfigSection sec, std::string *err);
     bool calc_shaper(ShaperParams &p, std::string *err);
     void apply_input_shaper();
@@ -371,6 +385,9 @@ private:
     void sleep_s(double s); // sleep, counted in stats_.wait_s
     std::vector<std::unique_ptr<PrinterStepper>> steppers_;
     std::vector<std::unique_ptr<OutputPin>> output_pins_;
+    // Pins of [fan] (not [output_pin]: no SET_PIN, no status object)
+    std::vector<std::unique_ptr<OutputPin>> fan_pins_;
+    std::unique_ptr<Fan> fan_;
     std::vector<std::unique_ptr<Tmc2209>> tmcs_;
     std::vector<std::unique_ptr<McuEndstop>> endstops_;
     std::vector<std::unique_ptr<Macro>> macros_;

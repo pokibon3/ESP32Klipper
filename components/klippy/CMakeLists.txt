@@ -6,6 +6,7 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/printer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/stepper.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/output_pin.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/fan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/input_shaper.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/kinematics.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode_move.cpp

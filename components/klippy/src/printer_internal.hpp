@@ -8,6 +8,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <functional>
 #include <string>
 
 namespace kl {
@@ -39,11 +40,36 @@ struct Printer::OutputPin {
     int64_t last_pwm = 0, default_value = 0;
     double pwm_max = 0.;
     int32_t set_cmd_tag = -1;
+    const char *set_cmd = nullptr; // its format
+    bool direct_send = false;      // see output_pin_send()
     bool pwm_tool = false; // [pwm_tool] (else [output_pin])
     bool is_pwm = true;    // [output_pin] pwm: True (pwm_tool always)
-    // output_pin.py GCodeRequestQueue (only [output_pin])
+    bool hardware_pwm = false;
+    // output_pin.py GCodeRequestQueue (not [pwm_tool])
     std::vector<std::pair<double, double>> rqueue; // (print time, value)
     double next_min_flush_time = 0.;
+    // The request callback (print time, value) -> action, as the
+    // callbacks of GCodeRequestQueue return ("discard", t) etc.; t in
+    // *next_min_time.  Not set: PrinterOutputPin._set_pin()
+    enum Action { NORMAL, DISCARD, RESCHEDULE, REPEAT };
+    std::function<Action(double print_time, double value,
+                         double *next_min_time)> apply;
+    // PrinterOutputPin._set_pin() (the caller sends it when NORMAL)
+    Action set_pin(double value) {
+        if (value == last_value)
+            return DISCARD;
+        last_value = value;
+        return NORMAL;
+    }
+};
+
+// fan.py Fan ([fan] = PrinterFan)
+struct Printer::Fan {
+    std::string name;            // status object name ("fan")
+    Printer::OutputPin *pwm = nullptr;
+    Printer::OutputPin *enable = nullptr;
+    double max_power = 1., kick_start_time = 0.1, off_below = 0.;
+    double last_fan_value = 0., last_req_value = 0.;
 };
 
 struct Printer::Macro {

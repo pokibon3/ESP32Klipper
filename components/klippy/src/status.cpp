@@ -157,6 +157,8 @@ Printer::object_names()
         n.push_back("pause_resume");
     if (display_)
         n.push_back("display_status");
+    if (fan_)
+        n.push_back("fan");
     for (auto &op : output_pins_)
         n.push_back((op->pwm_tool ? "pwm_tool " : "output_pin ") + op->name);
     for (auto &t : tmcs_)

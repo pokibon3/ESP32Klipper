@@ -66,6 +66,13 @@ Printer::status_object(const std::string &name)
         d.dict->set("speed", JValue::number(gm_.speed / gm_.speed_factor));
         return d;
     }
+    if (name == "fan" && fan_) {
+        // Fan.get_status() (no tachometer: rpm None)
+        JValue d = JValue::make_dict();
+        d.dict->set("speed", JValue::number(fan_->last_req_value));
+        d.dict->set("rpm", JValue::none());
+        return d;
+    }
     for (auto &op : output_pins_) {
         if (name == "pwm_tool " + op->name || name == "output_pin " + op->name) {
             JValue d = JValue::make_dict();
@@ -319,6 +326,8 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     if (!load_gcode_arcs(&handled, err))
         return false;
+    if (!load_fan(&handled, err))
+        return false;
     if (!load_display_status(&handled, err) || !load_respond(&handled, err))
         return false;
     debug_stage("gcode_macro, homing_override");
@@ -460,6 +469,7 @@ Printer::connect_file(const std::string &out_path,
     // toolhead / motion_queuing: can_pause = False.  No position query
     // (stepper.py) and no TMC register access (tmc_uart.py) in batch mode.
     mq_->can_pause = false;
+    gcode_.fileinput = true;
     shutdown_msg_.clear();
     ready_ = true;
     idle_timeout_ready();
@@ -473,7 +483,9 @@ Printer::finish_batch()
     // gcode.py request_restart(): "gcode:request_restart" (stepper_enable
     // motor_off), dwell 0.5 s, wait_moves()
     std::string err;
+    double print_time = toolhead_->get_last_move_time();
     motor_off(&err);
+    fan_request_restart(print_time);
     toolhead_->dwell(0.500);
     wait_moves();
     fprintf(stderr, "Exiting (print time %.3fs)\n", toolhead_->print_time());

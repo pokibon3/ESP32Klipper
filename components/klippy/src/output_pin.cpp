@@ -23,8 +23,10 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
     op->pwm_tool = pwm_tool;
     if (!parse_pin(sec.get("pin"), true, false, &op->pin, err))
         return false;
-    if (sec.getboolean("hardware_pwm", false)) {
-        *err = "hardware_pwm is not supported yet (" + sec.get_name() + ")";
+    op->hardware_pwm = sec.getboolean("hardware_pwm", false);
+    if (pwm_tool && op->hardware_pwm) {
+        *err = "hardware_pwm is not supported yet in [pwm_tool] ("
+               + sec.get_name() + ")";
         return false;
     }
     if (!pwm_tool)
@@ -55,7 +57,8 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
                " shutdown value";
         return false;
     }
-    if (op->shutdown_value != 0. && op->shutdown_value != 1.) {
+    if (!op->hardware_pwm && op->shutdown_value != 0.
+        && op->shutdown_value != 1.) {
         *err = "shutdown value must be 0.0 or 1.0 on soft pwm";
         return false;
     }
@@ -64,37 +67,7 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
     OutputPin *p = op.get();
     if (!pwm_tool) {
         // output_pin.py: MCU_digital_out / MCU_pwm with a GCodeRequestQueue
-        reserved_move_slots_++; // mcu.request_move_queue_slot()
-        mcu_.register_config_callback([this, p] {
-            mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s"
-                                    " value=%d default_value=%d"
-                                    " max_duration=0", p->oid,
-                                    p->pin.pin.c_str(), p->start_value >= 1.,
-                                    p->shutdown_value >= .5));
-            if (p->is_pwm) {
-                double pt = mcu_.estimated_print_time(monotonic());
-                p->last_clock = mcu_.print_time_to_clock(pt + 0.200);
-                int64_t cycle_ticks = mcu_.seconds_to_clock(p->cycle_time);
-                mcu_.add_config_cmd(fmt("set_digital_out_pwm_cycle oid=%d"
-                                        " cycle_ticks=%d", p->oid,
-                                        (int)cycle_ticks));
-                p->pwm_max = (double)cycle_ticks;
-                mcu_.add_config_cmd(fmt("queue_digital_out oid=%d clock=%u"
-                                        " on_ticks=%d", p->oid,
-                                        (unsigned)(p->last_clock
-                                                   & 0xffffffff),
-                                        (int)(p->start_value * p->pwm_max
-                                              + .5)), true);
-            } else {
-                p->pwm_max = 1.;
-            }
-            p->set_cmd_tag = mcu_.command_tag(
-                "queue_digital_out oid=%c clock=%u on_ticks=%u");
-        });
-        mq_->register_flush_callback(
-            [this, p](double must_flush_time, double) {
-                output_pin_flush(*p, must_flush_time);
-            }, false);
+        output_pin_setup_queue(*p);
         gcode_.register_mux_command(
             "SET_PIN", "PIN", op->name,
             [this, p](GCodeCommand &g, std::string *err) {
@@ -106,12 +79,7 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
                     *err = "Invalid pin value";
                     return false;
                 }
-                // GCodeRequestQueue.queue_gcode_request()
-                toolhead_->register_lookahead_callback(
-                    [this, p, value](double pt) {
-                        p->rqueue.emplace_back(pt, value);
-                        mq_->note_mcu_movequeue_activity(pt, false);
-                    });
+                output_pin_queue_gcode_request(*p, value);
                 return true;
             },
             "Set the value of an output pin");
@@ -174,10 +142,107 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
 }
 
 void
+Printer::output_pin_setup_queue(OutputPin &p)
+{
+    OutputPin *pp = &p;
+    reserved_move_slots_++; // mcu.request_move_queue_slot()
+    mcu_.register_config_callback([this, pp] { output_pin_config(*pp); });
+    mq_->register_flush_callback(
+        [this, pp](double must_flush_time, double) {
+            output_pin_flush(*pp, must_flush_time);
+        }, false);
+}
+
+void
+Printer::output_pin_config(OutputPin &p)
+{
+    // MCU_pwm._build_config() / MCU_digital_out._build_config(), with
+    // max_duration 0 (output_pin.py and fan.py set it so)
+    if (p.is_pwm && p.hardware_pwm) {
+        double pt = mcu_.estimated_print_time(monotonic());
+        p.last_clock = mcu_.print_time_to_clock(pt + 0.200);
+        int64_t cycle_ticks = mcu_.seconds_to_clock(p.cycle_time);
+        p.pwm_max = mcu_.parser().get_constant_float("PWM_MAX");
+        mcu_.add_config_cmd(fmt("config_pwm_out oid=%d pin=%s cycle_ticks=%d"
+                                " value=%d default_value=%d max_duration=0",
+                                p.oid, p.pin.pin.c_str(), (int)cycle_ticks,
+                                (int)(p.start_value * p.pwm_max),
+                                (int)(p.shutdown_value * p.pwm_max)));
+        int svalue = (int)(p.start_value * p.pwm_max + 0.5);
+        mcu_.add_config_cmd(fmt("queue_pwm_out oid=%d clock=%u value=%d",
+                                p.oid, (unsigned)(p.last_clock & 0xffffffff),
+                                svalue), false, true);
+        p.set_cmd = "queue_pwm_out oid=%c clock=%u value=%hu";
+        p.set_cmd_tag = mcu_.command_tag(p.set_cmd);
+        return;
+    }
+    mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s"
+                            " value=%d default_value=%d"
+                            " max_duration=0", p.oid,
+                            p.pin.pin.c_str(), p.start_value >= 1.,
+                            p.shutdown_value >= .5));
+    if (p.is_pwm) {
+        double pt = mcu_.estimated_print_time(monotonic());
+        p.last_clock = mcu_.print_time_to_clock(pt + 0.200);
+        int64_t cycle_ticks = mcu_.seconds_to_clock(p.cycle_time);
+        mcu_.add_config_cmd(fmt("set_digital_out_pwm_cycle oid=%d"
+                                " cycle_ticks=%d", p.oid, (int)cycle_ticks));
+        p.pwm_max = (double)cycle_ticks;
+        mcu_.add_config_cmd(fmt("queue_digital_out oid=%d clock=%u"
+                                " on_ticks=%d", p.oid,
+                                (unsigned)(p.last_clock & 0xffffffff),
+                                (int)(p.start_value * p.pwm_max + .5)), true);
+    } else {
+        p.pwm_max = 1.;
+    }
+    p.set_cmd = "queue_digital_out oid=%c clock=%u on_ticks=%u";
+    p.set_cmd_tag = mcu_.command_tag(p.set_cmd);
+}
+
+void
+Printer::output_pin_send(OutputPin &p, double print_time, double value)
+{
+    // MCU_pwm.set_pwm() / MCU_digital_out.set_digital().  Klipper sends it
+    // on a command queue; here it goes with the moves (the motion queue
+    // flushes it), except outside the request queue's flushes
+    // (send_async_request: direct_send), when no flush may follow.
+    uint64_t clock = (uint64_t)mcu_.print_time_to_clock(print_time);
+    double v = p.pin.invert ? 1. - value : value;
+    int64_t out = (int64_t)(std::max(0., std::min(1., v)) * p.pwm_max + .5);
+    uint64_t minclock = p.last_clock;
+    p.last_clock = clock;
+    p.last_pwm = out;
+    if (p.direct_send) {
+        const MsgFormat *f = mcu_.lookup_command(p.set_cmd);
+        std::vector<uint8_t> cmd;
+        std::string err;
+        if (f && mcu_.parser().encode(*f, {p.oid,
+                                           (uint32_t)(clock & 0xffffffff),
+                                           (int)out}, &cmd, &err))
+            mcu_.serial().raw_send(cmd, minclock, clock, nullptr);
+        return;
+    }
+    uint32_t data[4] = {(uint32_t)p.set_cmd_tag, (uint32_t)p.oid,
+                        (uint32_t)(clock & 0xffffffff), (uint32_t)out};
+    syncemitter_queue_msg(p.se, clock, data, 4);
+}
+
+void
+Printer::output_pin_queue_gcode_request(OutputPin &p, double value)
+{
+    // GCodeRequestQueue.queue_gcode_request(): at the print time of the
+    // moves queued before it
+    OutputPin *pp = &p;
+    toolhead_->register_lookahead_callback([this, pp, value](double pt) {
+        pp->rqueue.emplace_back(pt, value);
+        mq_->note_mcu_movequeue_activity(pt, false);
+    });
+}
+
+void
 Printer::output_pin_flush(OutputPin &p, double must_flush_time)
 {
-    // output_pin.py GCodeRequestQueue._flush_notification() and
-    // PrinterOutputPin._set_pin()
+    // GCodeRequestQueue._flush_notification()
     const double min_sched_time = 0.100; // mcu.py MIN_SCHEDULE_TIME
     auto &rq = p.rqueue;
     while (!rq.empty()) {
@@ -185,27 +250,75 @@ Printer::output_pin_flush(OutputPin &p, double must_flush_time)
         if (next_time > must_flush_time)
             return;
         // Skip requests that have been overridden with a following request
-        size_t pos = 0;
-        while (pos + 1 < rq.size() && rq[pos + 1].first <= next_time)
+        long pos = 0;
+        while (pos + 1 < (long)rq.size() && rq[pos + 1].first <= next_time)
             pos++;
         double value = rq[pos].second;
+        // Invoke callback for the request
+        double next_min_time = 0.;
+        OutputPin::Action action;
+        if (p.apply) {
+            action = p.apply(next_time, value, &next_min_time);
+        } else {
+            action = p.set_pin(value);
+            if (action == OutputPin::NORMAL)
+                output_pin_send(p, next_time, value);
+        }
+        if (action != OutputPin::NORMAL) {
+            // Handle special cases
+            p.next_min_flush_time = std::max(p.next_min_flush_time,
+                                             next_min_time);
+            if (action == OutputPin::DISCARD) {
+                rq.erase(rq.begin(), rq.begin() + pos + 1);
+                continue;
+            }
+            if (action == OutputPin::RESCHEDULE) {
+                rq.erase(rq.begin(), rq.begin() + pos);
+                continue;
+            }
+            if (action == OutputPin::REPEAT)
+                pos -= 1;
+        }
         rq.erase(rq.begin(), rq.begin() + pos + 1);
-        if (value == p.last_value)
-            continue; // "discard"
-        p.last_value = value;
-        uint64_t clock = (uint64_t)mcu_.print_time_to_clock(next_time);
-        double v = p.pin.invert ? 1. - value : value;
-        int64_t out = (int64_t)(std::max(0., std::min(1., v)) * p.pwm_max
-                                + .5);
-        p.last_clock = clock;
-        p.last_pwm = out;
-        uint32_t data[4] = {(uint32_t)p.set_cmd_tag, (uint32_t)p.oid,
-                            (uint32_t)(clock & 0xffffffff), (uint32_t)out};
-        syncemitter_queue_msg(p.se, clock, data, 4);
         p.next_min_flush_time = std::max(p.next_min_flush_time,
                                          next_time + min_sched_time);
         // Ensure following queue items are flushed
         mq_->note_mcu_movequeue_activity(p.next_min_flush_time, false);
+    }
+}
+
+void
+Printer::output_pin_async_request(OutputPin &p, double value,
+                                  double print_time)
+{
+    // GCodeRequestQueue.send_async_request() (print_time given)
+    const double min_sched_time = 0.100;
+    for (;;) {
+        double next_time = std::max(print_time, p.next_min_flush_time);
+        // Invoke callback for the request
+        double next_min_time = 0.;
+        OutputPin::Action action;
+        p.direct_send = true;
+        if (p.apply) {
+            action = p.apply(next_time, value, &next_min_time);
+        } else {
+            action = p.set_pin(value);
+            if (action == OutputPin::NORMAL)
+                output_pin_send(p, next_time, value);
+        }
+        p.direct_send = false;
+        if (action != OutputPin::NORMAL) {
+            p.next_min_flush_time = std::max(p.next_min_flush_time,
+                                             next_min_time);
+            if (action == OutputPin::DISCARD)
+                break;
+            if (action == OutputPin::RESCHEDULE)
+                continue;
+        }
+        p.next_min_flush_time = std::max(p.next_min_flush_time,
+                                         next_time + min_sched_time);
+        if (action != OutputPin::REPEAT)
+            break;
     }
 }
 

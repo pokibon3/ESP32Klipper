@@ -98,6 +98,9 @@ public:
                            GCodeCommand::ParamList *params,
                            std::string *commandline);
     bool in_script_depth() const { return depth_ > 0; }
+    // G-code from a file, not a printer (Klipper's batch mode, -i):
+    // cmd_default accepts M106 without a fan
+    bool fileinput = false;
     // Diagnostics: time spent parsing lines (seconds) and lines parsed
     double parse_s = 0.;
     uint64_t parsed = 0;
