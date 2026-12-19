@@ -147,6 +147,12 @@ Printer::homing_move(PrinterStepper &rail, const double movepos[3],
     McuEndstop &es = *rail.endstop;
     ToolHead &th = *toolhead_;
     std::string error;
+    // The drivers are set up when their motor is enabled, at the first
+    // step (in tmc.py a reactor callback that runs while the move drips).
+    // Here that setup blocks the host loop, so do it before the move.
+    // (Batch mode: no TMC access, and the output stays as Klipper's.)
+    if (!mcu_.is_fileoutput() && !tmc_init(err))
+        return false;
     // homing:homing_move_begin (TMC virtual endstop setup)
     if (rail.virtual_tmc && !rail.virtual_tmc->homing_move_begin(err))
         return false;
@@ -302,9 +308,6 @@ Printer::cmd_G28(GCodeCommand &g, std::string *err)
             axes.push_back(i);
     if (axes.empty())
         axes = {0, 1, 2};
-    // Enable the motors (stepper_enable) before moving
-    motor_enable(toolhead_->get_last_move_time());
-    service();
     for (int axis : axes) {
         if (!home_axis(axis, err)) {
             if (!is_ready())

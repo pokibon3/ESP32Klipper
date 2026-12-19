@@ -14,6 +14,7 @@ python3 tools/klipper_ref/compare.py <printer.cfg> <file.gcode>
 | --- | --- |
 | `klipper_batch.py` | 本家をバッチモードで動かし、命令を文字にする。初回に `build/klippy_env`（Python の部品）を作り、`c_helper.so` を Mac 用にビルドする |
 | `compare.py` | 両方を動かして比べる |
+| `run_klippy.py` | klippy.py を動かす。終わりにシリアルキューが空になるのを待つ（本家のバッチモードは出力の終わりが抜けることがある） |
 | `shim/` | 本家の C コードを macOS でビルドするための代わりのヘッダ |
 
 詳しくは `docs/development.md` の「本家 Klipper との突き合わせ」。

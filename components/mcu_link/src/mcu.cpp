@@ -258,6 +258,17 @@ Mcu::reset()
 void
 Mcu::disconnect()
 {
+    if (fileoutput_ && fd_ >= 0) {
+        // Let the serialqueue thread write what is still queued (exiting
+        // it drops the rest)
+        double end = get_monotonic() + 2.;
+        while (get_monotonic() < end) {
+            std::string st = serial_.stats();
+            if (st.find(" ready_bytes=0 upcoming_bytes=0") != std::string::npos)
+                break;
+            usleep(1000);
+        }
+    }
     serial_.disconnect();
     if (fd_ >= 0) {
         if (fileoutput_)

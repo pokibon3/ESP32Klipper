@@ -112,6 +112,10 @@ MotionQueuing::note_mcu_movequeue_activity(double mq_time, bool is_step_gen)
         need_step_gen_time_ = std::max(need_step_gen_time_, mq_time);
     }
     need_flush_time_ = std::max(need_flush_time_, mq_time);
+    if (do_kick_flush_timer_) {
+        do_kick_flush_timer_ = false;
+        flush_timer_active_ = true;
+    }
 }
 
 void
@@ -129,8 +133,16 @@ MotionQueuing::advance_flush_time(double want_flush_time,
         cb(flush_time, step_gen_time);
     // Determine maximum history to keep
     double trapq_free_time = step_gen_time - kin_flush_delay_;
+    // motion_queuing.py: history is kept for history_expire seconds of
+    // MCU time (stats(): est_print_time - MOVE_HISTORY_EXPIRE); only in
+    // batch mode (and the benchmark, which has no MCU) from the flush time.
+    // From the flush time, the step history at a homing trigger could expire
+    // before homing reads it: after a drip move the background flush runs
+    // up to BGFLUSH_EXTRA_TIME past the last step.
+    double hist_ref = (can_pause && estimated_print_time)
+                      ? estimated_print_time() : trapq_free_time;
     double clear_history_time = std::max(clear_history_time_,
-                                         trapq_free_time - cfg_.history_expire);
+                                         hist_ref - cfg_.history_expire);
     // Generate stepper movement and transmit
     uint64_t t0 = now_us();
     syncemitter *ret = steppersyncmgr_gen_steps(ssm_, flush_time,
@@ -195,6 +207,8 @@ MotionQueuing::drip_update_time(double start_time, double end_time,
     await_flush_time(start_time);
     // Disable background flushing (flush_handler) during the drip
     drip_active_ = true;
+    flush_timer_active_ = false;
+    do_kick_flush_timer_ = false;
     advance_flush_time(start_time - SDS_CHECK_TIME, start_time);
     // Flush in segments until the trigger signal
     double flush_time = start_time;
@@ -214,6 +228,7 @@ MotionQueuing::drip_update_time(double start_time, double end_time,
         advance_flush_time(flush_time - SDS_CHECK_TIME, flush_time);
     }
     drip_active_ = false;
+    flush_timer_active_ = true;
     advance_flush_time(flush_time + kin_flush_delay_);
 }
 
@@ -240,8 +255,11 @@ MotionQueuing::flush_handler(double est_print_time)
             advance_flush_time(0., target);
             flush_count++;
         }
-        if (!flush_count && !failed_)
+        if (!flush_count && !failed_) {
             advance_flush_time(need_flush_time_ + BGFLUSH_EXTRA_TIME);
+            do_kick_flush_timer_ = true;
+            flush_timer_active_ = false;
+        }
         return last_flush_time_ != prev_flush || last_step_gen_time_ != prev_sg;
     }
     double aggr_sg_time = need_step_gen_time_ - 2. * kin_flush_delay_;
@@ -669,7 +687,7 @@ ToolHead::drip_move(const double newpos[3], double speed,
                      m->start_pos[0], m->start_pos[1], m->start_pos[2],
                      m->axes_r[0], m->axes_r[1], m->axes_r[2],
                      m->start_v, m->cruise_v, m->accel);
-        end_time += m->accel_t + m->cruise_t + m->decel_t;
+        end_time = end_time + m->accel_t + m->cruise_t + m->decel_t;
     }
     lookahead_.reset();
     // Transmit move in "drip" mode

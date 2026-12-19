@@ -46,10 +46,14 @@ def build_chelper():
              for f in re.findall(r"'([^']+\.c)'", block)]
     dest = os.path.join(CHELPER, 'c_helper.so')
     if os.path.exists(dest) and all(os.path.getmtime(dest)
-                                    >= os.path.getmtime(f) for f in files):
+                                    >= os.path.getmtime(f)
+                                    for f in files + [__file__]):
         return
+    # -ffp-contract=off: no fused multiply-add, as Klipper on x86 Linux and
+    # as ESP32Klipper (components/chelper); clang on Apple Silicon fuses by
+    # default, which moves a step by a clock tick here and there
     subprocess.check_call(
-        ['cc', '-Wall', '-O2', '-shared', '-fPIC', '-w',
+        ['cc', '-Wall', '-O2', '-ffp-contract=off', '-shared', '-fPIC', '-w',
          '-I', os.path.join(HERE, 'shim'),
          '-I', os.path.join(TOP, 'components', 'mcu_link', 'port'),
          '-o', dest] + files)
@@ -66,7 +70,8 @@ def main():
     serial = out + '.serial'
     log = out + '.log'
     subprocess.check_call(
-        [PY, os.path.join(KLIPPER, 'klippy', 'klippy.py'), cfg,
+        [PY, os.path.join(HERE, 'run_klippy.py'),
+         os.path.join(KLIPPER, 'klippy', 'klippy.py'), cfg,
          '-i', gcode, '-o', serial, '-d', DICT, '-l', log])
     with open(out, 'w') as f:
         subprocess.check_call(

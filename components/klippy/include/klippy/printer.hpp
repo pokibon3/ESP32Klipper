@@ -82,6 +82,7 @@ struct PrinterStepper {
     PinParams enable_pin;
     int enable_oid = -1;
     bool enabled = false;
+    bool phase_known = false; // tmc.py mcu_phase_offset (batch mode)
     uint64_t enable_last_clock = 0;
     // rail
     double position_min = 0., position_max = 0., position_endstop = 0.;
@@ -187,6 +188,11 @@ public:
     // gcode.py request_restart('exit') at the end of a batch run: motors
     // off, then flush everything
     void finish_batch();
+    // Batch mode: one pass of the reactor timers after each 4096-byte
+    // chunk of G-code input (gcode.py _process_data, reactor.py
+    // _check_timers): the flush timer, then the callbacks registered
+    // before this pass
+    void batch_pass();
     // [mcu] serial / baud from printer.cfg (ESP32: "uart:<n>:<tx>:<rx>")
     const std::string &mcu_serial() const { return mcu_serial_; }
     int mcu_baud() const { return mcu_baud_; }
@@ -274,6 +280,7 @@ private:
 
     bool load_stepper(ConfigSection sec, char kin_axis, std::string *err);
     bool load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err);
+    void output_pin_flush(OutputPin &p, double must_flush_time);
     bool load_input_shaper(ConfigSection sec, std::string *err);
     bool calc_shaper(ShaperParams &p, std::string *err);
     void apply_input_shaper();
@@ -281,7 +288,8 @@ private:
     void register_commands();
     void setup_toolhead_hooks();
     bool check_move(Move &m, std::string *err);
-    void motor_enable(double print_time);
+    void check_active(double max_step_gen_time);
+    bool tmc_init(std::string *err);
     void motor_off(std::string *err);
     void send_enable(PrinterStepper &s, double print_time, bool on);
     void throttle();
@@ -382,7 +390,8 @@ private:
     bool sd_load_file(const std::string &name, std::string *err);
     std::vector<TmcUartBus *> tmc_buses_;
     std::vector<std::unique_ptr<TmcUartBus>> tmc_bus_owned_;
-    bool tmc_enable_pending_ = false;
+    bool tmc_enable_pending_ = false, tmc_initialized_ = false;
+    std::vector<std::function<void()>> batch_callbacks_;
     bool in_flush_ = false; // re-entrancy guard for step flushing
     // TMC error checks run in a background thread (klippy: reactor timer)
     std::thread tmc_thread_;

@@ -377,18 +377,22 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
         *err = "hardware_pwm is not supported yet (" + sec.get_name() + ")";
         return false;
     }
-    op->cycle_time = sec.getfloat("cycle_time", 0.100, NAN, 3., 0.);
-    op->scale = sec.getfloat("scale", 1., NAN, NAN, 0.);
-    op->max_duration = sec.getfloat("maximum_mcu_duration", 0., 0., 3.);
-    if (op->max_duration > 0. && op->max_duration < 0.5) {
-        *err = "maximum_mcu_duration must be at least 0.5 or 0";
-        return false;
+    if (!pwm_tool)
+        op->is_pwm = sec.getboolean("pwm", false);
+    if (op->is_pwm) {
+        op->cycle_time = sec.getfloat("cycle_time", 0.100, NAN, 3., 0.);
+        op->scale = sec.getfloat("scale", 1., NAN, NAN, 0.);
+    }
+    if (pwm_tool) {
+        op->max_duration = sec.getfloat("maximum_mcu_duration", 0., 0., 3.);
+        if (op->max_duration > 0. && op->max_duration < 0.5) {
+            *err = "maximum_mcu_duration must be at least 0.5 or 0";
+            return false;
+        }
     }
     op->last_value = sec.getfloat("value", 0., 0., op->scale) / op->scale;
     double shutdown = sec.getfloat("shutdown_value", 0., 0., op->scale)
                       / op->scale;
-    if (!pwm_tool)
-        sec.getboolean("pwm", false);
     double start = op->last_value;
     if (op->pin.invert) {
         start = 1. - start;
@@ -408,6 +412,62 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
     op->oid = mcu_.create_oid();
     op->se = mq_->allocate_syncemitter(sec.get_name().c_str(), false);
     OutputPin *p = op.get();
+    if (!pwm_tool) {
+        // output_pin.py: MCU_digital_out / MCU_pwm with a GCodeRequestQueue
+        reserved_move_slots_++; // mcu.request_move_queue_slot()
+        mcu_.register_config_callback([this, p] {
+            mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s"
+                                    " value=%d default_value=%d"
+                                    " max_duration=0", p->oid,
+                                    p->pin.pin.c_str(), p->start_value >= 1.,
+                                    p->shutdown_value >= .5));
+            if (p->is_pwm) {
+                double pt = mcu_.estimated_print_time(monotonic());
+                p->last_clock = mcu_.print_time_to_clock(pt + 0.200);
+                int64_t cycle_ticks = mcu_.seconds_to_clock(p->cycle_time);
+                mcu_.add_config_cmd(fmt("set_digital_out_pwm_cycle oid=%d"
+                                        " cycle_ticks=%d", p->oid,
+                                        (int)cycle_ticks));
+                p->pwm_max = (double)cycle_ticks;
+                mcu_.add_config_cmd(fmt("queue_digital_out oid=%d clock=%u"
+                                        " on_ticks=%d", p->oid,
+                                        (unsigned)(p->last_clock
+                                                   & 0xffffffff),
+                                        (int)(p->start_value * p->pwm_max
+                                              + .5)), true);
+            } else {
+                p->pwm_max = 1.;
+            }
+            p->set_cmd_tag = mcu_.command_tag(
+                "queue_digital_out oid=%c clock=%u on_ticks=%u");
+        });
+        mq_->register_flush_callback(
+            [this, p](double must_flush_time, double) {
+                output_pin_flush(*p, must_flush_time);
+            }, false);
+        gcode_.register_mux_command(
+            "SET_PIN", "PIN", op->name,
+            [this, p](GCodeCommand &g, std::string *err) {
+                double value;
+                if (!g.get_float("VALUE", &value, err, nullptr, 0., p->scale))
+                    return false;
+                value /= p->scale;
+                if (!p->is_pwm && value != 0. && value != 1.) {
+                    *err = "Invalid pin value";
+                    return false;
+                }
+                // GCodeRequestQueue.queue_gcode_request()
+                toolhead_->register_lookahead_callback(
+                    [this, p, value](double pt) {
+                        p->rqueue.emplace_back(pt, value);
+                        mq_->note_mcu_movequeue_activity(pt, false);
+                    });
+                return true;
+            },
+            "Set the value of an output pin");
+        output_pins_.push_back(std::move(op));
+        return true;
+    }
     mcu_.register_config_callback([this, p] {
         // MCU_queued_pwm._build_config()
         double pt = mcu_.estimated_print_time(monotonic());
@@ -461,6 +521,42 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
         "Set the value of an output pin");
     output_pins_.push_back(std::move(op));
     return true;
+}
+
+void
+Printer::output_pin_flush(OutputPin &p, double must_flush_time)
+{
+    // output_pin.py GCodeRequestQueue._flush_notification() and
+    // PrinterOutputPin._set_pin()
+    const double min_sched_time = 0.100; // mcu.py MIN_SCHEDULE_TIME
+    auto &rq = p.rqueue;
+    while (!rq.empty()) {
+        double next_time = std::max(rq[0].first, p.next_min_flush_time);
+        if (next_time > must_flush_time)
+            return;
+        // Skip requests that have been overridden with a following request
+        size_t pos = 0;
+        while (pos + 1 < rq.size() && rq[pos + 1].first <= next_time)
+            pos++;
+        double value = rq[pos].second;
+        rq.erase(rq.begin(), rq.begin() + pos + 1);
+        if (value == p.last_value)
+            continue; // "discard"
+        p.last_value = value;
+        uint64_t clock = (uint64_t)mcu_.print_time_to_clock(next_time);
+        double v = p.pin.invert ? 1. - value : value;
+        int64_t out = (int64_t)(std::max(0., std::min(1., v)) * p.pwm_max
+                                + .5);
+        p.last_clock = clock;
+        p.last_pwm = out;
+        uint32_t data[4] = {(uint32_t)p.set_cmd_tag, (uint32_t)p.oid,
+                            (uint32_t)(clock & 0xffffffff), (uint32_t)out};
+        syncemitter_queue_msg(p.se, clock, data, 4);
+        p.next_min_flush_time = std::max(p.next_min_flush_time,
+                                         next_time + min_sched_time);
+        // Ensure following queue items are flushed
+        mq_->note_mcu_movequeue_activity(p.next_min_flush_time, false);
+    }
 }
 
 bool
@@ -755,6 +851,10 @@ void
 Printer::setup_toolhead_hooks()
 {
     gcode_.clock = [this] { return monotonic(); };
+    mq_->register_flush_callback(
+        [this](double, double max_step_gen_time) {
+            check_active(max_step_gen_time);
+        }, false);
     toolhead_->estimated_print_time = [this] {
         return mcu_.estimated_print_time(monotonic());
     };
@@ -869,6 +969,31 @@ Printer::finish_batch()
     fprintf(stderr, "Exiting (print time %.3fs)\n", toolhead_->print_time());
 }
 
+bool
+Printer::tmc_init(std::string *err)
+{
+    // tmc.py _do_enable() for every driver (once until the motors are off)
+    if (tmc_initialized_)
+        return true;
+    for (auto &t : tmcs_)
+        if (!t->do_enable(err))
+            return false;
+    tmc_initialized_ = true;
+    return true;
+}
+
+void
+Printer::batch_pass()
+{
+    std::vector<std::function<void()>> cbs;
+    cbs.swap(batch_callbacks_);
+    if (ready_ && mq_->flush_timer_active())
+        mq_->flush_handler(0.);
+    for (auto &cb : cbs)
+        if (ready_)
+            cb();
+}
+
 void
 Printer::invoke_shutdown(const std::string &msg)
 {
@@ -938,23 +1063,26 @@ Printer::service()
     run_calls();
     double t1 = monotonic();
     stats_.tick_s += t1 - now;
-    if (!ready_ || !toolhead_ || mq_->drip_active() || in_flush_)
+    if (!ready_ || !toolhead_ || in_flush_)
         return;
-    in_flush_ = true;
-    mq_->flush_handler(mcu_.estimated_print_time(now));
-    in_flush_ = false;
-    stats_.flush_s += monotonic() - t1;
-    // TMC drivers: init on motor enable, then periodic error checks
+    if (!mq_->drip_active()) {
+        in_flush_ = true;
+        mq_->flush_handler(mcu_.estimated_print_time(now));
+        in_flush_ = false;
+        stats_.flush_s += monotonic() - t1;
+    }
+    // TMC drivers: init on motor enable (a reactor callback in tmc.py,
+    // so also while a homing move drips), then periodic error checks
     if (tmc_enable_pending_) {
         tmc_enable_pending_ = false;
-        for (auto &t : tmcs_) {
-            std::string err;
-            if (!t->do_enable(&err)) {
-                invoke_shutdown(err);
-                return;
-            }
+        std::string err;
+        if (!tmc_init(&err)) {
+            invoke_shutdown(err);
+            return;
         }
     }
+    if (mq_->drip_active())
+        return;
     if (tmc_error_) {
         std::string msg;
         {
@@ -1072,10 +1200,8 @@ void
 Printer::throttle()
 {
     // toolhead._check_pause(): don't run too far ahead of the MCU
-    if (mcu_.is_fileoutput()) {
-        service();
-        return;
-    }
+    if (mcu_.is_fileoutput())
+        return; // batch_pass() runs the timers
     for (;;) {
         service();
         double est = mcu_.estimated_print_time(monotonic());
@@ -1099,6 +1225,8 @@ Printer::pause(double seconds)
     // reactor.pause(): other timers keep running, in particular the
     // background step flush (await_flush_time() before a drip move can wait
     // up to buffer_time_high while earlier moves still need their steps)
+    if (mcu_.is_fileoutput())
+        return; // batch mode never pauses
     double end = monotonic() + seconds;
     for (;;) {
         service();
@@ -1114,10 +1242,8 @@ void
 Printer::wait_moves()
 {
     toolhead_->flush_lookahead();
-    if (mcu_.is_fileoutput()) {
-        service();
-        return;
-    }
+    if (mcu_.is_fileoutput())
+        return; // can_pause = False
     while (ready_
            && toolhead_->print_time() >= mcu_.estimated_print_time(monotonic())) {
         service();
@@ -1208,35 +1334,61 @@ Printer::send_enable(PrinterStepper &s, double print_time, bool on)
 }
 
 void
-Printer::motor_enable(double print_time)
+Printer::check_active(double max_step_gen_time)
 {
-    bool any = false;
-    for (auto &s : steppers_)
-        if (!s->enabled) {
-            send_enable(*s, print_time, true);
-            any = true;
+    // stepper.py MCU_stepper._check_active() -> stepper_enable.py
+    // EnableTracking.motor_enable(): a motor is enabled at the time of its
+    // first step (an axis that never moves is never enabled)
+    for (auto &s : steppers_) {
+        if (s->enabled)
+            continue;
+        double pt = itersolve_check_active(s->active_sk(), max_step_gen_time);
+        if (pt == 0.)
+            continue;
+        send_enable(*s, pt, true);
+        if (!tmcs_.empty())
+            tmc_enable_pending_ = true;
+        if (mcu_.is_fileoutput() && !s->phase_known
+            && std::any_of(tmcs_.begin(), tmcs_.end(),
+                           [&s](const std::unique_ptr<Tmc2209> &t) {
+                               return t->stepper_name() == s->name;
+                           })) {
+            // tmc.py _do_enable() (a reactor callback): the first time,
+            // "Pausing toolhead to calculate phase offset" -> wait_moves()
+            s->phase_known = true;
+            batch_callbacks_.push_back([this] { wait_moves(); });
         }
-    if (any && !tmcs_.empty())
-        tmc_enable_pending_ = true;
+    }
 }
 
 void
 Printer::motor_off(std::string *err)
 {
     (void)err;
-    toolhead_->dwell(DISABLE_STALL_TIME);
-    double pt = toolhead_->get_last_move_time();
-    for (auto &s : steppers_)
-        if (s->enabled)
-            send_enable(*s, pt, false);
+    // stepper_enable.py set_motors_enable(): flush steps so that every
+    // automatic enable is done, then dwell around the disable
+    toolhead_->flush_step_generation();
+    bool any = std::any_of(steppers_.begin(), steppers_.end(),
+                           [](const std::unique_ptr<PrinterStepper> &s) {
+                               return s->enabled;
+                           });
+    if (any) {
+        toolhead_->dwell(DISABLE_STALL_TIME);
+        double pt = toolhead_->get_last_move_time();
+        for (auto &s : steppers_)
+            if (s->enabled)
+                send_enable(*s, pt, false);
+    }
     for (auto &t : tmcs_)
         t->do_disable();
+    tmc_initialized_ = false;
     // kinematics clear_homing_state("xyz")
     for (auto &l : limits_) {
         l[0] = 1.;
         l[1] = -1.;
     }
-    toolhead_->dwell(DISABLE_STALL_TIME);
+    if (any)
+        toolhead_->dwell(DISABLE_STALL_TIME);
 }
 
 /****************************************************************
@@ -1365,13 +1517,6 @@ Printer::cmd_G1(GCodeCommand &g, std::string *err)
         }
         gm_.speed = f * gm_.speed_factor;
     }
-    // Enable the motors at the start of this move (stepper_enable)
-    if (std::any_of(steppers_.begin(), steppers_.end(),
-                    [](const std::unique_ptr<PrinterStepper> &s) {
-                        return !s->enabled;
-                    }))
-        toolhead_->register_lookahead_callback(
-            [this](double pt) { motor_enable(pt); });
     double t0 = monotonic();
     bool moved = toolhead_->move(gm_.last_position, gm_.speed, err);
     last_move_submit_ = monotonic();

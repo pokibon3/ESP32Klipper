@@ -71,21 +71,27 @@ main(int argc, char **argv)
         if (msg.compare(0, 2, "!!") == 0)
             fprintf(stderr, "%s\n", msg.c_str());
     });
-    // One line at a time, as the G-code file input does
-    size_t pos = 0;
+    // gcode.py GCodeIO._process_data(): read 4096 bytes, run every
+    // complete line, then the reactor runs its timers once
+    // (Printer::batch_pass()).  A last line without a newline is never run.
+    const size_t CHUNK = 4096;
+    std::string partial;
     int lineno = 0, errors = 0;
-    while (pos < gcode.size()) {
-        size_t end = gcode.find('\n', pos);
-        if (end == std::string::npos)
-            end = gcode.size();
-        std::string line = gcode.substr(pos, end - pos);
-        pos = end + 1;
-        lineno++;
-        if (!printer.run_script(line, &err)) {
-            fprintf(stderr, "line %d: %s: %s\n", lineno, line.c_str(),
-                    err.c_str());
-            errors++;
+    for (size_t off = 0; off < gcode.size(); off += CHUNK) {
+        std::string data = partial + gcode.substr(off, CHUNK);
+        size_t pos = 0, end;
+        while ((end = data.find('\n', pos)) != std::string::npos) {
+            std::string line = data.substr(pos, end - pos);
+            pos = end + 1;
+            lineno++;
+            if (!printer.run_script(line, &err)) {
+                fprintf(stderr, "line %d: %s: %s\n", lineno, line.c_str(),
+                        err.c_str());
+                errors++;
+            }
         }
+        partial = data.substr(pos);
+        printer.batch_pass();
     }
     printer.finish_batch();
     printer.disconnect();

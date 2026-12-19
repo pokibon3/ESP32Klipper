@@ -108,6 +108,9 @@ public:
     // is_fileoutput()): never wait for the MCU, and flush with
     // _flush_handler_debug()
     bool can_pause = true;
+    // Batch mode: the reactor timer of the flush handler (waketime NOW
+    // while true; motion_queuing.py flush_timer / do_kick_flush_timer)
+    bool flush_timer_active() const { return flush_timer_active_; }
 
     double last_flush_time() const { return last_flush_time_; }
     double last_step_gen_time() const { return last_step_gen_time_; }
@@ -128,6 +131,7 @@ private:
     double need_flush_time_ = 0., need_step_gen_time_ = 0.;
     GenStats gen_stats_;
     bool failed_ = false;
+    bool flush_timer_active_ = false, do_kick_flush_timer_ = true;
     bool drip_active_ = false;
 };
 

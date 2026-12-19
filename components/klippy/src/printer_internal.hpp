@@ -22,6 +22,10 @@ struct Printer::OutputPin {
     double pwm_max = 0.;
     int32_t set_cmd_tag = -1;
     bool pwm_tool = false; // [pwm_tool] (else [output_pin])
+    bool is_pwm = true;    // [output_pin] pwm: True (pwm_tool always)
+    // output_pin.py GCodeRequestQueue (only [output_pin])
+    std::vector<std::pair<double, double>> rqueue; // (print time, value)
+    double next_min_flush_time = 0.;
 };
 
 struct Printer::Macro {
