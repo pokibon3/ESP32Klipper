@@ -309,6 +309,8 @@ Moonraker::root_fs(const std::string &root)
         return gcodes_;
     if (root == "config")
         return config_;
+    if (root == "www")
+        return opt_.www; // null when not set
     return nullptr;
 }
 

@@ -153,6 +153,8 @@ serve_download(httpd_req_t *req, const std::string &uri)
         return send_json(req, 404,
                          "{\"error\":{\"code\":404,\"message\":\"File not found\"}}");
     httpd_resp_set_type(req, "application/octet-stream");
+    // Pages served elsewhere (penplot.html) read the G-code files too
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     std::unique_ptr<char[]> buf(new char[CHUNK]);
     size_t n;
     while ((n = f->read(buf.get(), CHUNK)) > 0)

@@ -45,6 +45,9 @@ public:
         // it is configured again after the restart).  Not set = not
         // supported.
         std::function<void()> restart;
+        // The web pages (the "www" root): pages such as penplot.html can
+        // be uploaded there and are served at /<name>.  Not set = none.
+        std::shared_ptr<FileSystem> www;
     };
     using Sender = std::function<void(int conn, const std::string &text)>;
 

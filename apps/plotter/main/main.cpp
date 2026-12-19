@@ -573,6 +573,7 @@ klippy_task(void *)
         *avail = heap_caps_get_free_size(MALLOC_CAP_8BIT);
     };
     mo.restart = restart_board;
+    mo.www = std::make_shared<kl::PosixFileSystem>("/data/www");
     static kl::Moonraker mr(p, gcodes, config, mo);
 #endif
     // After the Moonraker listener exists, so the line is in its history

@@ -655,7 +655,7 @@ Mainsail は Moonraker の HTTP と WebSocket（JSON-RPC 2.0）だけを使う�
 | CYD | SD の `/sd/www/`（gzip 済みファイルをそのまま送る） | Flash 4MB には入れない |
 | CoreS3 | Flash の専用パーティション（LittleFS）または SD | Flash 16MB に余裕がある |
 
-PC 側で開いた Mainsail から接続する使い方も許す（CORS を許可）。
+PC 側で開いた Mainsail から接続する使い方も許す（CORS を許可。G-code などのダウンロードにも付ける：別の場所で開いたページ、例えば pochitron2 の `penplot.html` が読み込む）。
 
 **実装する API**
 
@@ -664,7 +664,7 @@ PC 側で開いた Mainsail から接続する使い方も許す（CORS を許�
 | 接続 | `server.info`、`server.connection.identify`、`printer.info`、`server.config` | 実装 |
 | 状態 | `printer.objects.list`、`printer.objects.query`、`printer.objects.subscribe`、`notify_status_update` | 実装 |
 | 操作 | `printer.gcode.script`、`printer.gcode.help`、`printer.print.start/pause/resume/cancel`、`printer.emergency_stop`、`printer.restart`、`printer.firmware_restart`、`notify_gcode_response` | 実装 |
-| ファイル | `server.files.list`、`get_directory`、`metadata`、`roots`、`post_directory`、`delete_directory`、`move`、`copy`、`delete_file`、HTTP のアップロードとダウンロード、`notify_filelist_changed` | 実装（`gcodes` と `config` ルート） |
+| ファイル | `server.files.list`、`get_directory`、`metadata`、`roots`、`post_directory`、`delete_directory`、`move`、`copy`、`delete_file`、HTTP のアップロードとダウンロード、`notify_filelist_changed` | 実装（`gcodes` と `config` ルート。プロッターは `www` ルートも：Mainsail を配信するフォルダで、Web ページを足すのに使う） |
 | データベース | `server.database.list/get_item/post_item/delete_item` | SD 上の JSON ファイルで実装。Mainsail の UI 設定が入る |
 | 履歴 | `server.history.list/totals` | 簡易実装（直近 N 件） |
 | 空応答 | `server.temperature_store`、`server.gcode_store`、`server.webcams.list`、`machine.update.status`、`server.announcements.list`、`server.job_queue.status` | 空の結果を返す |

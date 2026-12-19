@@ -75,6 +75,7 @@ main(int argc, char **argv)
 
     kl::Moonraker::Options mo;
     mo.cpu = "host";
+    mo.www = std::make_shared<kl::PosixFileSystem>(www);
     kl::Moonraker mr(p, gcodes, config, mo);
     kl::PosixServer server(mr, port, www);
     if (!server.start(&err)) {

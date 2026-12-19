@@ -143,6 +143,12 @@ PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_cyd -p /dev/cu.usbserial-XXXX f
 
 `PLOTTER_FLASH_FS` は `set-target`（初回の構成）のときに読まれます。ビルド用のフォルダを作った後で付ける場合は `PLOTTER_FLASH_FS=1 idf.py -B <フォルダ> reconfigure` をしてから書き込みます。
 
+Mainsail の横に Web ページ（pochitron2 の描画アプリ `penplot.html` など）を足すときは、ストレージを書き込み直さずに、アップロードの `root=www` で置けます。ほかのファイルは変わりません。置いたページは `http://<IP>/<名前>` で開きます。
+
+```sh
+curl -F "root=www" -F "file=@penplot.html" http://<IP>/server/files/upload
+```
+
 menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボード）、MCU のポート（空なら printer.cfg の `[mcu] serial`）、起動時に自動で印刷するファイル、AtomS3R のボタンで印刷するファイル。ボードごとの設定は次のメニューにあります。
 
 | メニュー | 内容 |
