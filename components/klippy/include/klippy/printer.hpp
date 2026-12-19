@@ -276,6 +276,7 @@ private:
     struct Macro;
     struct HomingOverride;
     struct IdleTimeout;
+    struct DisplayStatus;
 
     struct ShaperParams {
         std::string type;
@@ -330,6 +331,10 @@ private:
     double idle_check_idle_timeout(double eventtime);
     double idle_timeout_handler(double eventtime);
     JValue idle_timeout_status(double eventtime);
+    // display_status.py, respond.py
+    bool load_display_status(std::set<std::string> *handled, std::string *err);
+    JValue display_status_status(double eventtime);
+    bool load_respond(std::set<std::string> *handled, std::string *err);
     void set_position(const double pos[3], const char *homing_axes);
 
     // G-code handlers (gcode_move.py, toolhead.py, stepper_enable.py ...)
@@ -361,6 +366,7 @@ private:
     std::vector<std::unique_ptr<Macro>> macros_;
     std::unique_ptr<HomingOverride> homing_override_;
     std::unique_ptr<IdleTimeout> idle_;
+    std::unique_ptr<DisplayStatus> display_;
     std::unique_ptr<Sdcard> sd_;
     std::unique_ptr<PrintStats> pstats_;
     bool has_pause_resume_ = false;

@@ -13,6 +13,8 @@ parsedump.py, and compares:
   - after that, the commands for each object in order (the order between
     objects depends on when each side flushes, which is not part of the
     result)
+  - the G-code responses ("// ...", "!! ...") in order, without Klipper's
+    "ok" acks and its state reports at start and exit
 Exit status 0 when they match.
 
 This file may be distributed under the terms of the GNU GPLv3 license.
@@ -116,7 +118,8 @@ def main():
     if not os.path.exists(BATCH_HOST):
         sys.exit('%s not found: ninja -C build/host batch_host' % BATCH_HOST)
     serial = ours + '.serial'
-    subprocess.check_call([BATCH_HOST, cfg, gcode, serial, DICT])
+    subprocess.check_call([BATCH_HOST, cfg, gcode, serial, DICT,
+                           ours + '.responses'])
     with open(ours, 'w') as f:
         subprocess.check_call(
             [PY, os.path.join(KLIPPER, 'klippy', 'parsedump.py'), DICT,
@@ -140,10 +143,25 @@ def main():
         if shown < MAX_SHOWN:
             show('oid %s' % key, a, b, i)
         shown += 1
+    # Klipper's acks ("ok" after each line) and its state reports at
+    # start and exit belong to its G-code terminal (pty), which this port
+    # does not have
+    rresp = [l for l in open(ref + '.responses').read().splitlines()
+             if l != 'ok']
+    if rresp[:1] == ['// Klipper state: Ready']:
+        rresp = rresp[1:]
+    if rresp[-1:] == ['// Klipper state: Disconnect']:
+        rresp = rresp[:-1]
+    oresp = open(ours + '.responses').read().splitlines()
+    i = first_diff(rresp, oresp)
+    if i is not None:
+        ok = False
+        show('responses', rresp, oresp, i)
+        shown += 1
     total = sum(len(v) for v in roid.values())
     if ok:
-        print('match: %d config lines, %d commands in %d oids'
-              % (len(rcfg), total, len(roid)))
+        print('match: %d config lines, %d commands in %d oids, %d responses'
+              % (len(rcfg), total, len(roid), len(rresp)))
         return 0
     print('DIFFER (%d oids)' % shown)
     return 1

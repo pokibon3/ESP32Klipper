@@ -68,6 +68,10 @@ public:
                               const std::string &value, Handler h,
                               const std::string &desc = "");
     bool has_command(const std::string &cmd) const;
+    // Help text of a command (the desc of gcode.register_command())
+    void set_help(const std::string &cmd, const std::string &desc) {
+        help_[cmd] = desc;
+    }
     // All commands with their help text (gcode.py get_command_help())
     std::vector<std::pair<std::string, std::string>> command_help() const;
     Handler get_handler(const std::string &cmd) const;
@@ -85,6 +89,9 @@ public:
     void set_monitor(Responder r) { monitor_ = std::move(r); }
     void respond_info(const std::string &msg) const;
     void respond_raw(const std::string &msg) const;
+    // gcode.py _respond_error(): a message of several lines is also sent
+    // whole as "// " lines, then its first line as "!! <line>"
+    void respond_error(const std::string &msg) const;
 
     // Parse a line into a command (empty command = nothing to run)
     static bool parse_line(const std::string &line, std::string *cmd,

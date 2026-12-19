@@ -42,11 +42,14 @@ read_file(const char *path, std::string *out)
 int
 main(int argc, char **argv)
 {
-    if (argc != 5) {
+    if (argc != 5 && argc != 6) {
         fprintf(stderr, "usage: %s <printer.cfg> <file.gcode> <out.serial>"
-                        " <klipper.dict>\n", argv[0]);
+                        " <klipper.dict> [out.responses]\n", argv[0]);
         return 2;
     }
+    // The G-code responses, as tools/klipper_ref/run_klippy.py writes
+    // Klipper's (KLIPPY_RESPONSES)
+    FILE *responses = argc == 6 ? fopen(argv[5], "w") : nullptr;
     std::string cfg, gcode;
     if (!read_file(argv[1], &cfg) || !read_file(argv[2], &gcode))
         return 1;
@@ -67,9 +70,11 @@ main(int argc, char **argv)
         fprintf(stderr, "Connect error: %s\n", err.c_str());
         return 1;
     }
-    printer.add_response_listener([](const std::string &msg) {
+    printer.add_response_listener([responses](const std::string &msg) {
         if (msg.compare(0, 2, "!!") == 0)
             fprintf(stderr, "%s\n", msg.c_str());
+        if (responses)
+            fprintf(responses, "%s\n", msg.c_str());
     });
     // gcode.py GCodeIO._process_data(): read 4096 bytes, run every
     // complete line, then the reactor runs its timers once
@@ -87,6 +92,7 @@ main(int argc, char **argv)
             if (!printer.run_script(line, &err)) {
                 fprintf(stderr, "line %d: %s: %s\n", lineno, line.c_str(),
                         err.c_str());
+                printer.gcode().respond_error(err); // gcode.py _respond_error
                 errors++;
             }
         }
@@ -96,5 +102,7 @@ main(int argc, char **argv)
     printer.finish_batch();
     printer.disconnect();
     fprintf(stderr, "%d lines, %d errors\n", lineno, errors);
+    if (responses)
+        fclose(responses);
     return 0;
 }

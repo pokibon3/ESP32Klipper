@@ -9,6 +9,9 @@ queue's thread stops without writing what is still queued
 (serialqueue_exit()), so the end of the output (e.g. the motor off at the
 end) is lost at random.
 
+With KLIPPY_RESPONSES=<file>, the G-code responses ("// ...", "!! ...")
+go to that file (in batch mode klippy registers no output for them).
+
 This file may be distributed under the terms of the GNU GPLv3 license.
 """
 import os, runpy, sys, time
@@ -32,4 +35,17 @@ def disconnect(self):
 
 
 serialhdl.SerialReader.disconnect = disconnect
+
+if os.environ.get('KLIPPY_RESPONSES'):
+    import gcode
+    responses = open(os.environ['KLIPPY_RESPONSES'], 'w')
+
+    _respond = gcode.GCodeDispatch.respond_raw
+
+    def respond_raw(self, msg):
+        responses.write(msg + '\n')
+        responses.flush()
+        _respond(self, msg)
+
+    gcode.GCodeDispatch.respond_raw = respond_raw
 runpy.run_path(klippy, run_name='__main__')

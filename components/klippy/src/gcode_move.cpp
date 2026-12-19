@@ -93,6 +93,13 @@ Printer::register_commands()
         mcu_.emergency_stop();
         return true;
     });
+    // HELP texts as in Klipper (gcode_move.py, toolhead.py,
+    // query_endstops.py)
+    gcode_.set_help("GET_POSITION",
+                    "Return information on the current location of the "
+                    "toolhead");
+    gcode_.set_help("QUERY_ENDSTOPS", "Report on the status of each endstop");
+    gcode_.set_help("SET_VELOCITY_LIMIT", "Set printer velocity limits");
 }
 
 bool

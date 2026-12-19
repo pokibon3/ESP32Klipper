@@ -72,6 +72,13 @@ struct Printer::IdleTimeout {
     TimerList::Handle timer;
 };
 
+struct Printer::DisplayStatus {
+    double expire_progress = 0.;
+    double progress = -1.;      // < 0: None
+    bool has_message = false;   // false: None
+    std::string message;
+};
+
 struct Printer::Sdcard {
     std::shared_ptr<FileSystem> fs;
     std::unique_ptr<GcodeFile> file;

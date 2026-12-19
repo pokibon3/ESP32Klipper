@@ -313,3 +313,9 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 ```sh
 ./build/host/timer_test
 ```
+
+## メッセージと状態のコマンド（2026-12-19）
+
+本家と同じモジュールに分けて移した。`M117`・`M73`・`SET_DISPLAY_TEXT` は `display_status.cpp`（`[display_status]` があるときだけ）、`M118`・`RESPOND` は `respond.cpp`（`[respond]` があるときだけ）、`STATUS`・`HELP`・`ECHO`・`M110` は設定を読む前から使える（`printer.cpp`）。`M117 1.5` のように数字で始まる文は、本家の `cmd_default` と同じく `M117`・`M118`・`M23` として扱う。G-code のエラーは本家の `_respond_error` と同じく、複数行なら全体を `//` で出してから 1 行目を `!!` で出す。
+
+返答は `tools/klipper_ref/compare.py` で本家と突き合わせる（`tools/klipper_ref/cases/`）。`HELP` は、本家にあってこちらにないコマンドの分だけ違う。こちらにあるコマンドの説明文は本家と同じにした（Mainsail の入力補完にも出る）。

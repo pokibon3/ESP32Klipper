@@ -8,13 +8,25 @@ ninja -C build/host batch_host      # ESP32Klipper のバッチモード
 python3 tools/klipper_ref/compare.py <printer.cfg> <file.gcode>
 ```
 
-出力は `build/cmp/` に置きます（`<名前>.klipper.txt` と `<名前>.esp32klipper.txt`）。一致すれば終了コード 0 です。
+出力は `build/cmp/` に置きます（`<名前>.klipper.txt` と `<名前>.esp32klipper.txt`、G-code の返答は `.responses`）。MCU への命令と、G-code の返答（`// ...`、`!! ...`）の両方を比べ、一致すれば終了コード 0 です。本家の返答のうち、1 行ごとの `ok` と、起動・終了時の `Klipper state` は G-code 端末（pty）向けのものなので除きます。
+
+本家のバッチモードは G-code のエラーで終わる（終了コード 255）ので、エラーの返答を試すときは、エラーになる行を最後の 1 行にします。
+
+`cases/` は返答を試すための設定と G-code です。
+
+```sh
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/messages.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/respond_error.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/malformed.gcode
+```
+
+**注意**：本家はバッチモードでも一部のタイマー（先読みの準備など）を実時間で動かすので、パソコンが忙しいと、まれに本家の側の出力が変わり、比較が一致しないことがあります（2026-12-19 に四角形で 20 回に 1 回ほど。ESP32Klipper の側は 20 回とも同じだった）。一致しないときは、もう一度走らせて確かめます。
 
 | ファイル | 内容 |
 | --- | --- |
 | `klipper_batch.py` | 本家をバッチモードで動かし、命令を文字にする。初回に `build/klippy_env`（Python の部品）を作り、`c_helper.so` を Mac 用にビルドする |
 | `compare.py` | 両方を動かして比べる |
-| `run_klippy.py` | klippy.py を動かす。終わりにシリアルキューが空になるのを待つ（本家のバッチモードは出力の終わりが抜けることがある） |
+| `run_klippy.py` | klippy.py を動かす。終わりにシリアルキューが空になるのを待つ（本家のバッチモードは出力の終わりが抜けることがある）。`KLIPPY_RESPONSES=<ファイル>` で G-code の返答を書き出す |
 | `shim/` | 本家の C コードを macOS でビルドするための代わりのヘッダ |
 
 詳しくは `docs/development.md` の「本家 Klipper との突き合わせ」。

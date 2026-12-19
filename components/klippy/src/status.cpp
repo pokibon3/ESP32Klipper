@@ -155,7 +155,8 @@ Printer::object_names()
         n.push_back("virtual_sdcard");
     if (has_pause_resume_)
         n.push_back("pause_resume");
-    n.push_back("display_status");
+    if (display_)
+        n.push_back("display_status");
     for (auto &op : output_pins_)
         n.push_back((op->pwm_tool ? "pwm_tool " : "output_pin ") + op->name);
     for (auto &t : tmcs_)
@@ -295,9 +296,9 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("file_size", JValue::integer((int64_t)s.file_size));
     } else if (name == "pause_resume" && has_pause_resume_) {
         o.set("is_paused", JValue::boolean(is_paused_));
-    } else if (name == "display_status") {
-        o.set("progress", num(sd_ ? sdcard_status().progress : 0.));
-        o.set("message", JValue::none());
+    } else if (name == "display_status" && display_) {
+        *out = display_status_status(monotonic());
+        return true;
     } else if (name.compare(0, 8, "tmc2209 ") == 0) {
         Tmc2209 *t = nullptr;
         for (auto &x : tmcs_)

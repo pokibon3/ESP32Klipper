@@ -69,10 +69,16 @@ def main():
     build_chelper()
     serial = out + '.serial'
     log = out + '.log'
-    subprocess.check_call(
+    env = dict(os.environ, KLIPPY_RESPONSES=out + '.responses')
+    # A G-code error ends klippy's batch run with status 255 (gcode.py
+    # _respond_error -> request_exit('error_exit')): a test case may end
+    # with one
+    rc = subprocess.call(
         [PY, os.path.join(HERE, 'run_klippy.py'),
          os.path.join(KLIPPER, 'klippy', 'klippy.py'), cfg,
-         '-i', gcode, '-o', serial, '-d', DICT, '-l', log])
+         '-i', gcode, '-o', serial, '-d', DICT, '-l', log], env=env)
+    if rc not in (0, 255):
+        sys.exit('klippy failed (%d), see %s' % (rc, log))
     with open(out, 'w') as f:
         subprocess.check_call(
             [PY, os.path.join(KLIPPER, 'klippy', 'parsedump.py'), DICT,

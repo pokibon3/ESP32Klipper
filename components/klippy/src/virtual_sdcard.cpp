@@ -264,7 +264,7 @@ Printer::sd_work_slice()
         bool ok = gcode_.run_line(line, &err);
         sd.cmd_from_sd = false;
         if (!ok) {
-            gcode_.respond_raw("!! " + err);
+            gcode_.respond_error(err);
             error_message = err;
             break;
         }
@@ -319,7 +319,7 @@ Printer::run_pending()
             // klippy: G-code is refused unless the printer is ready
             err = shutdown_msg_.empty() ? "Printer is not ready"
                                         : state_message();
-            gcode_.respond_raw("!! " + err);
+            gcode_.respond_error(err);
             if (p.done)
                 p.done(false, err);
             continue;
@@ -332,7 +332,7 @@ Printer::run_pending()
         running_cmd_ = false;
         timers_.update_timer(snapshot_timer_, TimerList::NOW);
         if (!ok)
-            gcode_.respond_raw("!! " + err);
+            gcode_.respond_error(err);
         if (p.done)
             p.done(ok, err);
     }
@@ -563,6 +563,24 @@ Printer::load_sdcard(std::set<std::string> *handled, std::string *err)
     }
     if (config_.has_section("print_stats"))
         handled->insert("print_stats");
+    // HELP texts as in Klipper (gcode_move.py, virtual_sdcard.py,
+    // print_stats.py, pause_resume.py); only registered commands are shown
+    gcode_.set_help("SAVE_GCODE_STATE", "Save G-Code coordinate state");
+    gcode_.set_help("RESTORE_GCODE_STATE",
+                    "Restore a previously saved G-Code state");
+    gcode_.set_help("SDCARD_RESET_FILE",
+                    "Clears a loaded SD File. Stops the print if necessary");
+    gcode_.set_help("SDCARD_PRINT_FILE",
+                    "Loads a SD file and starts the print.  May include "
+                    "files in subdirectories.");
+    gcode_.set_help("SET_PRINT_STATS_INFO",
+                    "Pass slicer info like layer act and total to klipper");
+    gcode_.set_help("PAUSE", "Pauses the current print");
+    gcode_.set_help("RESUME", "Resumes the print from a pause");
+    gcode_.set_help("CLEAR_PAUSE",
+                    "Clears the current paused state without resuming the "
+                    "print");
+    gcode_.set_help("CANCEL_PRINT", "Cancel the current print");
     return true;
 }
 

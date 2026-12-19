@@ -120,8 +120,41 @@ Printer::Printer(const PrinterOptions &opt) : opt_(opt), mcu_("mcu")
             return true;
         };
     };
-    gcode_.register_command("FIRMWARE_RESTART", restart("FIRMWARE_RESTART"));
-    gcode_.register_command("RESTART", restart("RESTART"));
+    gcode_.register_command("FIRMWARE_RESTART", restart("FIRMWARE_RESTART"),
+                            "Restart firmware, host, and reload config");
+    gcode_.register_command("RESTART", restart("RESTART"),
+                            "Reload config file and restart host software");
+    // gcode.py: commands available before the config file is loaded
+    gcode_.register_command("M110", [](GCodeCommand &, std::string *) {
+        return true; // Set Current Line Number
+    });
+    gcode_.register_command("ECHO", [this](GCodeCommand &g, std::string *) {
+        gcode_.respond_info(g.get_commandline());
+        return true;
+    });
+    gcode_.register_command("STATUS", [this](GCodeCommand &, std::string *e) {
+        if (is_ready()) {
+            gcode_.respond_info("Klipper state: Ready");
+            return true;
+        }
+        std::string msg = state_message();
+        msg.erase(msg.find_last_not_of(" \t\r\n") + 1);
+        *e = msg + "\nKlipper state: Not ready";
+        return false;
+    }, "Report the printer status");
+    gcode_.register_command("HELP", [this](GCodeCommand &, std::string *) {
+        std::string out;
+        if (!is_ready())
+            out += "Printer is not ready - not all commands available.\n";
+        out += "Available extended commands:";
+        auto cmds = gcode_.command_help();
+        std::sort(cmds.begin(), cmds.end());
+        for (const auto &c : cmds)
+            if (!c.second.empty())
+                out += fmt("\n%-10s: %s", c.first.c_str(), c.second.c_str());
+        gcode_.respond_info(out);
+        return true;
+    }, "Report the list of available extended G-Code commands");
 }
 
 Printer::~Printer()
@@ -281,6 +314,8 @@ Printer::load_config(const std::string &text, std::string *err,
     if (!load_macros(&handled, err))
         return false;
     if (!load_idle_timeout(&handled, err))
+        return false;
+    if (!load_display_status(&handled, err) || !load_respond(&handled, err))
         return false;
     debug_stage("gcode_macro, homing_override");
     for (auto &t : tmcs_)

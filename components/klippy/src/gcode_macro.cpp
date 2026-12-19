@@ -120,7 +120,7 @@ Printer::load_macros(std::set<std::string> *handled, std::string *err)
             m->variables.set(opt.substr(9), v);
         }
         m->rename_existing = sec.get("rename_existing", "");
-        sec.get("description", "");
+        std::string desc = sec.get("description", "G-Code macro");
         Macro *mp = m.get();
         if (!m->rename_existing.empty()) {
             // gcode_macro.py _handle_connect(): keep the old command
@@ -132,6 +132,8 @@ Printer::load_macros(std::set<std::string> *handled, std::string *err)
             } else {
                 // Re-register the previous handler under the new name
                 gcode_.rename_command(m->alias, upper(m->rename_existing));
+                gcode_.set_help(upper(m->rename_existing),
+                                "Renamed builtin of '" + m->alias + "'");
             }
         }
         gcode_.register_command(
@@ -148,7 +150,7 @@ Printer::load_macros(std::set<std::string> *handled, std::string *err)
                                        + ":gcode", {&ctx, &mp->variables}, e);
                 mp->in_script = false;
                 return ok;
-            });
+            }, desc);
         macros_.push_back(std::move(m));
         handled->insert(sname);
     }
@@ -232,6 +234,8 @@ Printer::load_macros(std::set<std::string> *handled, std::string *err)
         homing_override_ = std::move(ho);
         handled->insert("homing_override");
     }
+    gcode_.set_help("SET_GCODE_VARIABLE",
+                    "Set the value of a G-Code macro variable");
     return true;
 }
 

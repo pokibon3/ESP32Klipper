@@ -388,6 +388,7 @@ GCodeDispatch::rename_command(const std::string &cmd,
         return;
     handlers_[new_name] = it->second;
     handlers_.erase(cmd);
+    help_.erase(cmd);
 }
 
 bool
@@ -401,6 +402,22 @@ GCodeDispatch::run_line(const std::string &line, std::string *err)
         return true;
     auto it = handlers_.find(cmd);
     if (it == handlers_.end()) {
+        size_t sp = cmd.find(' ');
+        if (sp != std::string::npos) {
+            // cmd_default(): "M117 1.5" parses as the command "M117 1.5";
+            // M117/M118/M23 take numbers and special characters
+            std::string realcmd = cmd.substr(0, sp);
+            auto rit = handlers_.find(realcmd);
+            if ((realcmd == "M117" || realcmd == "M118" || realcmd == "M23")
+                && rit != handlers_.end()) {
+                GCodeCommand gcmd(realcmd, commandline, std::move(params));
+                Handler h = rit->second;
+                depth_++;
+                bool ok = h(gcmd, err);
+                depth_--;
+                return ok;
+            }
+        }
         // cmd_default(): quietly accept a few harmless commands
         if (cmd == "M105" || cmd == "M21" || cmd == "M107" || cmd == "M140"
             || cmd == "M104" || cmd == "M106")
@@ -446,12 +463,43 @@ GCodeDispatch::run_script(const std::string &script, std::string *err)
 void
 GCodeDispatch::respond_info(const std::string &msg) const
 {
-    // Each line prefixed with "// " like Klipper
-    std::istringstream in(msg);
+    // gcode.py respond_info(): msg.strip(), each line strip()ped and
+    // prefixed with "// "
+    auto strip = [](const std::string &s) {
+        size_t b = s.find_first_not_of(" \t\r\n\f\v");
+        if (b == std::string::npos)
+            return std::string();
+        size_t e = s.find_last_not_of(" \t\r\n\f\v");
+        return s.substr(b, e - b + 1);
+    };
+    std::istringstream in(strip(msg));
     std::string line, out;
-    while (std::getline(in, line))
-        out += (out.empty() ? "// " : "\n// ") + line;
+    bool first = true;
+    while (std::getline(in, line)) {
+        out += (first ? "// " : "\n// ") + strip(line);
+        first = false;
+    }
+    if (first)
+        out = "// ";
     respond_raw(out);
+}
+
+void
+GCodeDispatch::respond_error(const std::string &msg) const
+{
+    std::string m = msg;
+    size_t b = m.find_first_not_of(" \t\r\n");
+    size_t e = m.find_last_not_of(" \t\r\n");
+    m = b == std::string::npos ? std::string() : m.substr(b, e - b + 1);
+    size_t nl = m.find('\n');
+    if (nl != std::string::npos)
+        respond_info(m);
+    std::string first = m.substr(0, nl);
+    b = first.find_first_not_of(" \t\r");
+    e = first.find_last_not_of(" \t\r");
+    first = b == std::string::npos ? std::string()
+                                   : first.substr(b, e - b + 1);
+    respond_raw("!! " + first);
 }
 
 void

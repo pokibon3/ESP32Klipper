@@ -93,7 +93,7 @@ gcode:
 | | `[gcode_macro]`（Jinja2） | ○ | △ | 必要な部分だけ C++ で実装。`{% macro %}`、`{% include %}` は無い |
 | | `SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE` | ○ | ○ | |
 | | `[delayed_gcode]` | ○ | × | |
-| | M117/M118、`RESPOND`、`STATUS`、`HELP` | ○ | × | |
+| | M117/M118、`RESPOND`、`STATUS`、`HELP` | ○ | ○ | 本家と同じく M117・M73・`SET_DISPLAY_TEXT` は `[display_status]`、M118・`RESPOND` は `[respond]` があるときだけ。`ECHO`・M110 も |
 | | `RESTART`、`FIRMWARE_RESTART` | ○ | ○ | |
 | | 非常停止（M112） | ○ | ○ | |
 | | `[exclude_object]` | ○ | × | |
@@ -125,9 +125,10 @@ gcode:
 | モータ・ペン | M18、M84、`SET_PIN`、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
 | マクロ | `[gcode_macro]` の命令、`SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE`、`rename_existing` |
+| メッセージ・状態 | M117、M73、`SET_DISPLAY_TEXT`（`[display_status]`）、M118、`RESPOND`（`[respond]`）、`STATUS`、`HELP`、`ECHO`、M110 |
 | 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART` |
 | 何もしない | M104、M105、M106、M107、M140（温度・ファン。エラーにしない） |
-| 無いもの | G2/G3（円弧）、M117/M118、`RESPOND`、`STATUS`、`HELP`、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
+| 無いもの | G2/G3（円弧）、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_SERVO` |
 
 **マクロ（Jinja2）**：本家は Python の Jinja2 を使いますが、ここでは必要な部分だけを C++ で実装しています。`{% if/elif/else %}`、`{% for %}`（`loop.*`）、`{% set %}`、コメント、空白制御、Python と同じ演算と文字列の書式、`printer.*`、`params`、よく使うフィルタ（`default`、`float`、`int`、`round`、`lower`、`upper`、`length`、`join`、`min`、`max` など）。マクロの定義、`{% macro %}`、`{% include %}` などは使えません。
 
