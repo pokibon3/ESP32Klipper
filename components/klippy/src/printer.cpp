@@ -337,6 +337,8 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     if (!load_servos(&handled, err))
         return false;
+    if (!load_force_move(&handled, err))
+        return false;
     if (!load_display_status(&handled, err) || !load_respond(&handled, err))
         return false;
     debug_stage("gcode_macro, homing_override");

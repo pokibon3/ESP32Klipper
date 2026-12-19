@@ -96,8 +96,10 @@ struct PrinterStepper {
     int32_t reset_cmd_tag = -1;
     std::string short_name() const { return name.substr(8); } // "x"
 
+    // FORCE_MOVE / STEPPER_BUZZ: force_move.py's kinematics for a while
+    stepper_kinematics *force_sk = nullptr;
     stepper_kinematics *active_sk() const {
-        return shaper_sk ? shaper_sk : kin_sk;
+        return force_sk ? force_sk : shaper_sk ? shaper_sk : kin_sk;
     }
     int64_t get_mcu_position() const;
 };
@@ -321,6 +323,18 @@ private:
     // Normal mode: set the drivers up before the first move (see .cpp)
     bool tmc_prepare(std::string *err);
     void motor_off(std::string *err);
+    // stepper_enable.py set_motors_enable() (true if one changed)
+    bool set_motors_enable(const std::vector<PrinterStepper *> &list,
+                           bool enable);
+    void motor_enable(PrinterStepper &s, double print_time);
+    void motor_disable(PrinterStepper &s, double print_time);
+    // force_move.py (force_move.cpp)
+    bool load_force_move(std::set<std::string> *handled, std::string *err);
+    void manual_move(PrinterStepper &s, double dist, double speed,
+                     double accel);
+    bool enable_force_move_ = false;
+    stepper_kinematics *force_sk_ = nullptr;
+    trapq *force_trapq_ = nullptr;
     void send_enable(PrinterStepper &s, double print_time, bool on);
     void throttle();
     // gcode_macro.py / homing_override.py

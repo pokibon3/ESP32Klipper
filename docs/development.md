@@ -344,3 +344,13 @@ python3 tools/klipper_ref/compare.py config/atoms3r_printer_device.cfg gcodes/sq
 本家の `servo.py` を `servo.cpp` に移した。周期 20ms のソフトウェア PWM で、`SET_SERVO SERVO=<名前> ANGLE=<角度>`（または `WIDTH=<秒>`）を `[output_pin]` と同じ要求の列に入れる。新しいパルス幅は、本家と同じく次の PWM の周期の頭から始める（`MCU_pwm.next_aligned_print_time()`。周期の途中で変えるとパルスが欠けるため）。間に合わないときは本家と同じく「やり直す」を返し、次の周期まで待つ。状態は `servo <名前>`（`value`）。
 
 本家との比較：`tools/klipper_ref/cases/servo.cfg` で `servo.gcode`（角度・幅・範囲外・同じ値・続けての指定・パルス停止、反転ピンと `initial_angle`）と `servo_error.gcode`。どちらも一致する。
+
+## ステッパーを1台だけ動かす（`[force_move]`、2026-12-19）
+
+本家の `force_move.py` と `stepper_enable.py` の `set_motors_enable()` を `force_move.cpp` と `stepper.cpp` に移した。
+
+- `SET_STEPPER_ENABLE STEPPER=<名前> [ENABLE=0|1]` と `STEPPER_BUZZ STEPPER=<名前>` はいつも使える。`FORCE_MOVE` と `SET_KINEMATIC_POSITION` は、本家と同じく `[force_move]` に `enable_force_move: True` があるときだけ。前は `SET_KINEMATIC_POSITION` をいつも使えるようにしていたが、本家に合わせた（M3 の試験 `m3_square` は設定の先頭に `[force_move]` を足す。末尾は SAVE_CONFIG のブロックになりうる）。
+- 1台だけの動きは本家と同じく、そのステッパーの運動学を一時的に専用の `cartesian_stepper_alloc('x')` と専用の trapq に差し替える（`PrinterStepper::force_sk`）。MCU の位置は差し替えの前後で引き継ぐ。
+- モーターの有効・無効は1台ずつ切り替えられるようになった（`set_motors_enable()`）。TMC は、モーターを有効にするときに本家と同じく設定をやり直す。
+
+本家との比較：`tools/klipper_ref/cases/force_move.cfg` で `force_move.gcode`（1台ずつの有効・無効、等速と加速のある `FORCE_MOVE`、`STEPPER_BUZZ`、`SET_KINEMATIC_POSITION` の `CLEAR`）、`messages.cfg` で `force_move_nocfg.gcode`（`[force_move]` が無いときの `Unknown command`）。どちらも一致する。

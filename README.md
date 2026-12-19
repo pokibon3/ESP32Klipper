@@ -83,7 +83,7 @@ gcode:
 | | TMC の位相オフセットの追跡、StallGuard の連続取得 | ○ | × | |
 | | 原点復帰（G28、`[homing_override]`） | ○ | ○ | |
 | | `[safe_z_home]` | ○ | × | |
-| | `FORCE_MOVE`、`SET_STEPPER_ENABLE` | ○ | × | |
+| | `[force_move]`（`FORCE_MOVE`、`STEPPER_BUZZ`）、`SET_STEPPER_ENABLE` | ○ | ○ | 本家と同じく `FORCE_MOVE`・`SET_KINEMATIC_POSITION` は `enable_force_move: True` のときだけ |
 | ペン・出力 | `[output_pin]`、`[pwm_tool]` | ○ | ○ | `hardware_pwm` は `[output_pin]` だけ（`[pwm_tool]` は未対応） |
 | | `[servo]` | ○ | ○ | `SET_SERVO` |
 | | `[fan]` | ○ | ○ | M106/M107。`hardware_pwm`、`enable_pin`、`kick_start_time` など。回転数（`tachometer_pin`）は無い |
@@ -121,15 +121,14 @@ gcode:
 
 | 区分 | コマンド |
 | --- | --- |
-| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
+| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`（`[force_move]`）、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
 | 状態 | M114、M119、`GET_POSITION`、`QUERY_ENDSTOPS` |
-| モータ・ペン・ファン | M18、M84、`SET_PIN`、`SET_SERVO`、M106、M107（`[fan]`）、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
+| モータ・ペン・ファン | M18、M84、`SET_STEPPER_ENABLE`、`STEPPER_BUZZ`、`FORCE_MOVE`（`[force_move]`）、`SET_PIN`、`SET_SERVO`、M106、M107（`[fan]`）、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
 | マクロ | `[gcode_macro]` の命令、`SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE`、`rename_existing` |
 | メッセージ・状態 | M117、M73、`SET_DISPLAY_TEXT`（`[display_status]`）、M118、`RESPOND`（`[respond]`）、`STATUS`、`HELP`、`ECHO`、M110 |
 | 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART` |
 | 何もしない | 本家と同じく、ヒーターやファンが無いときの M104 S0・M140 S0・M107・M106 S0、M105、M21（それ以外の M104・M140・M106 は「Unknown command」と返す） |
-| 無いもの | `FORCE_MOVE`、`SET_STEPPER_ENABLE` |
 
 **マクロ（Jinja2）**：本家は Python の Jinja2 を使いますが、ここでは必要な部分だけを C++ で実装しています。`{% if/elif/else %}`、`{% for %}`（`loop.*`）、`{% set %}`、コメント、空白制御、Python と同じ演算と文字列の書式、`printer.*`、`params`、よく使うフィルタ（`default`、`float`、`int`、`round`、`lower`、`upper`、`length`、`join`、`min`、`max` など）。マクロの定義、`{% macro %}`、`{% include %}` などは使えません。
 

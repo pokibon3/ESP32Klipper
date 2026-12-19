@@ -383,7 +383,7 @@ M1 の結果、倍精度のままで必要な速度が出たため、どちら�
 - CoreXY では X と Y のモータが両方動くので、X と Y を 1 軸ずつ原点復帰し、その間に少し待つ。電流を下げて衝撃を抑える処理も含め、Klipper と同じく `[homing_override]` マクロで書く（第 6 章）
 - 二度当てはしない（`homing_retract_dist: 0`）
 - 感度（`driver_SGTHRS`）は機体ごとに調整が必要。`SET_TMC_FIELD` で変えながら試し、決まった値を printer.cfg に書く
-- センサレスには printer.cfg の Jinja マクロと TMC のレジスタ操作が必要なので、M4 で実装する。それまでは `SET_KINEMATIC_POSITION` で手動原点を使う
+- センサレスには printer.cfg の Jinja マクロと TMC のレジスタ操作が必要なので、M4 で実装する。それまでは `SET_KINEMATIC_POSITION` で手動原点を使う（2026-12-19 から本家と同じく `[force_move]` の `enable_force_move: True` が要る）
 
 **ステッパの励磁**
 
@@ -411,7 +411,7 @@ Klipper の printer.cfg をそのまま読めるようにする。対応した�
 | ペン用 | `[pwm_tool]`（ソレノイド、既存機で使用）、`[output_pin]`、`[servo]`（代替）、`[gcode_macro]` | 実装済み（`[servo]` は 2026-12-19） |
 | Mainsail 連携 | `[pause_resume]`、`[display_status]`、`[respond]`、`[idle_timeout]` | 実装済み（`[display_status]` と `[respond]` は 2026-12-19） |
 | 既存機で使用 | `[gcode_arcs]`、`[neopixel]` | `[gcode_arcs]` は実装済み（2026-12-19）。`[neopixel]` は未実装（警告して読み飛ばす） |
-| あると便利 | `[fan]`、`[delayed_gcode]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[save_variables]` | `[fan]`・`[delayed_gcode]` は実装済み（2026-12-19）。ほかは未実装（警告して読み飛ばす） |
+| あると便利 | `[fan]`、`[delayed_gcode]`、`[force_move]`、`[board_pins]`、`[static_digital_output]`、`[save_variables]` | `[fan]`・`[delayed_gcode]`・`[force_move]` は実装済み（2026-12-19）。ほかは未実装（警告して読み飛ばす） |
 | 未対応 | `[extruder]`、`[heater_bed]`、`[bed_mesh]`、加速度センサー（`[adxl345]`、`[lis2dw]`）、`[mcu host]`、`[display]`、`[menu]` など | 未対応。実装では、知らないセクションはエラーにせず「not supported yet」と警告して読み飛ばす |
 
 **パーサ仕様**
@@ -582,7 +582,7 @@ G-code の構文と拡張コマンド（`SET_SERVO SERVO=pen ANGLE=30` 形式）
 | 移動 | G0、G1、G2、G3（`[gcode_arcs]`）、G4、G28、G90、G91、G92、M400 | G2・G3 は未実装。ほかは実装済み（G20/G21、M82/M83 も） |
 | 状態 | M114、M115、`GET_POSITION`、`STATUS`、`HELP` | M114・`GET_POSITION` は実装済み（M119・`QUERY_ENDSTOPS` も）。M115・`STATUS`・`HELP` は未実装 |
 | 速度 | M204、M220、`SET_VELOCITY_LIMIT` | 実装済み |
-| ステッパ | M17、M18、M84、`SET_KINEMATIC_POSITION`、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`DUMP_TMC` | M18・M84・`SET_KINEMATIC_POSITION`・`SET_TMC_CURRENT`・`SET_TMC_FIELD`・`DUMP_TMC` は実装済み（`INIT_TMC` も）。M17・`FORCE_MOVE`・`SET_STEPPER_ENABLE` は未実装 |
+| ステッパ | M17、M18、M84、`SET_KINEMATIC_POSITION`、`FORCE_MOVE`、`SET_STEPPER_ENABLE`、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`DUMP_TMC` | M17 以外は実装済み（`INIT_TMC` も。`FORCE_MOVE`・`SET_STEPPER_ENABLE` は 2026-12-19）。`SET_KINEMATIC_POSITION` は本家と同じく `[force_move]` の `enable_force_move: True` が要る |
 | ペン・出力 | `SET_SERVO`、`SET_PIN` | `SET_PIN` は実装済み。`SET_SERVO` は未実装 |
 | ファイル実行 | M20、M23、M24、M25、M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`（マクロで上書き可） | 実装済み（M21・M26・`CLEAR_PAUSE`・`SET_PRINT_STATS_INFO`・`SAVE_GCODE_STATE`・`RESTORE_GCODE_STATE` も） |
 | システム | M112、`RESTART`、`FIRMWARE_RESTART`、`SAVE_CONFIG`、`RESPOND`、`SET_GCODE_VARIABLE`、`SAVE_VARIABLE` | M112・`SET_GCODE_VARIABLE` は実装済み。再起動は Moonraker API（`printer.restart`、`printer.firmware_restart`）と画面の Restart からで、G-code の `RESTART`・`FIRMWARE_RESTART` は未実装。`SAVE_CONFIG`・`RESPOND`・`SAVE_VARIABLE` は未実装 |
@@ -948,7 +948,7 @@ CYD と同じ配置（一番上の `printer.cfg`、`/gcodes` か一番上の G-c
 **安全に関する方針**
 
 - 非常停止は klippy タスクのキューを経由せず、serialqueue に最優先で入れる。klippy が詰まっていても止められるようにする
-- 未原点復帰の軸は Klipper と同じく移動を拒否する。手動原点は `SET_KINEMATIC_POSITION` を明示的に使う
+- 未原点復帰の軸は Klipper と同じく移動を拒否する。手動原点は `SET_KINEMATIC_POSITION` を明示的に使う（`[force_move]` に `enable_force_move: True` が要る）
 - 移動範囲は `position_min`、`position_max` で制限し、範囲外はコマンドエラーにする
 - 予備の GPIO35（CYD）に物理の非常停止ボタンをつなげるようにしておく。CoreS3 は Port B を使う
 - ペンプロッタは加熱がないので、熱暴走のような危険はない。主なリスクはベルトや指の挟まれと軸の衝突

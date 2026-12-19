@@ -36,7 +36,6 @@ Printer::register_commands()
     reg("M114", &Printer::cmd_M114);
     reg("M220", &Printer::cmd_M220);
     reg("SET_VELOCITY_LIMIT", &Printer::cmd_SET_VELOCITY_LIMIT);
-    reg("SET_KINEMATIC_POSITION", &Printer::cmd_SET_KINEMATIC_POSITION);
     reg("GET_POSITION", &Printer::cmd_GET_POSITION);
     gcode_.register_command("G90", [this](GCodeCommand &, std::string *) {
         gm_.absolute_coord = true;
@@ -268,7 +267,9 @@ Printer::cmd_SET_KINEMATIC_POSITION(GCodeCommand &g, std::string *err)
     for (auto &c : homed)
         c = (char)tolower((unsigned char)c);
     std::string clear;
-    if (!g.get("CLEAR_HOMED", &clear, err, ""))
+    // "CLEAR" is an alias for "CLEAR_HOMED"
+    if (!g.get(g.has("CLEAR_HOMED") ? "CLEAR_HOMED" : "CLEAR", &clear, err,
+               ""))
         return false;
     set_position(pos, homed.c_str());
     for (char c : clear) {

@@ -61,7 +61,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | --- | --- | --- |
 | `[mcu]` | 対応 | `serial` の書き方が本家と違います（4.2） |
 | `[printer]` | 対応 | `kinematics` は `corexy` と `cartesian` だけ |
-| `[stepper_x]` `[stepper_y]` `[stepper_z]` | 対応 | 3つとも必須。`gear_ratio` は使えません |
+| `[stepper_x]` `[stepper_y]` `[stepper_z]` | 対応 | 3つとも必須 |
 | `[tmc2209 stepper_*]` | 対応 | UART（ソフトウェア）接続。センサレス原点復帰も可 |
 | `[output_pin 名前]` | 対応 | ソフトウェア PWM として動かします |
 | `[pwm_tool 名前]` | 対応 | ペンのソレノイドに使います |
@@ -71,7 +71,14 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | `[virtual_sdcard]` | 対応 | `path` は無視（保存先はボードで決まる） |
 | `[pause_resume]` | 対応 | |
 | `[print_stats]` | 対応 | オプションなし |
-| `[display_status]` | 一部 | 状態は Mainsail に返しますが、起動時に「not supported yet」の警告が出ます（害はありません） |
+| `[display_status]` | 対応 | M117・M73・`SET_DISPLAY_TEXT` |
+| `[respond]` | 対応 | M118・`RESPOND` |
+| `[idle_timeout]` | 対応 | 本家と同じく、書かなくても有効（既定 600 秒で `M84`）。`SET_IDLE_TIMEOUT` |
+| `[delayed_gcode 名前]` | 対応 | `UPDATE_DELAYED_GCODE` |
+| `[gcode_arcs]` | 対応 | G2・G3（G17・G18・G19） |
+| `[fan]` | 対応 | M106・M107。回転数（`tachometer_pin`）は使えません |
+| `[servo 名前]` | 対応 | `SET_SERVO` |
+| `[force_move]` | 対応 | `enable_force_move: True` で `FORCE_MOVE`・`SET_KINEMATIC_POSITION`（本家と同じ） |
 | 上記以外 | 未対応 | 警告して読み飛ばします（8 章） |
 
 ### 4.2 `[mcu]`
@@ -114,7 +121,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 使えるオプション：`step_pin` `dir_pin` `enable_pin` `microsteps` `rotation_distance` `full_steps_per_rotation` `step_pulse_duration` `endstop_pin` `position_endstop` `position_min` `position_max` `homing_speed` `second_homing_speed` `homing_retract_speed` `homing_retract_dist` `homing_positive_dir`
 
 - 既定値と範囲の確認は本家と同じです
-- `gear_ratio` は書くとエラーになります
+- `gear_ratio`（`80:20, 3:1` のような書き方）も本家と同じに使えます
 - 3軸とも `endstop_pin` が必須です（本家と同じ）。Z を使わない機体でも `[stepper_z]` が要ります
 - `endstop_pin` には実際のピン（`^!gpio25` など）か、TMC2209 の仮想エンドストップ（`tmc2209_stepper_x:virtual_endstop`）を書けます
 - 本家の `[stepper_x1]` のような同じ軸の2台目のモーターは使えません
@@ -134,7 +141,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 使えるオプション：`pin` `value` `shutdown_value` `cycle_time` `scale` `maximum_mcu_duration`（`[output_pin]` は `pwm` も読みます）
 
 - どちらも MCU のソフトウェア PWM（`queue_digital_out`）で動かします。オン・オフに使うなら本家と同じに動きます
-- `hardware_pwm: True` は書くとエラーになります
+- `hardware_pwm: True`（MCU のハードウェア PWM）は `[output_pin]` だけで使えます。`[pwm_tool]` に書くとエラーになります
 - `shutdown_value` は 0 か 1 だけです
 - 値は `SET_PIN PIN=名前 VALUE=値` で変えます。動きの順番に合わせて切り替わります（本家と同じ）
 - 画面や Mainsail は、最初に書かれたピンをペンとして表示します。ペンのピンを一番先に書いてください
@@ -172,11 +179,11 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 | 種類 | コマンド |
 | --- | --- |
-| 移動 | `G0` `G1` `G4` `G28` `G90` `G91` `G92` `G21` `M82` `M83` `M400` |
+| 移動 | `G0` `G1` `G4` `G28` `G90` `G91` `G92` `G21` `M82` `M83` `M400`、`G2` `G3` `G17` `G18` `G19`（`[gcode_arcs]` が要る） |
 | 速さ・加速度 | `M204` `M220` `SET_VELOCITY_LIMIT` |
-| 位置 | `M114` `GET_POSITION` `SET_KINEMATIC_POSITION` |
+| 位置 | `M114` `GET_POSITION` `SET_KINEMATIC_POSITION`（`[force_move]` が要る） |
 | エンドストップ | `QUERY_ENDSTOPS` `M119` |
-| モーター | `M18` `M84` |
+| モーター | `M18` `M84` `SET_STEPPER_ENABLE` `STEPPER_BUZZ` `FORCE_MOVE`（`[force_move]` が要る） |
 | ピン | `SET_PIN` |
 | TMC2209 | `SET_TMC_CURRENT` `SET_TMC_FIELD` `INIT_TMC` `DUMP_TMC` |
 | マクロ | `SET_GCODE_VARIABLE` `SAVE_GCODE_STATE` `RESTORE_GCODE_STATE` |
@@ -188,12 +195,9 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 | コマンド | 違い |
 | --- | --- |
-| `G2` `G3`（円弧） | **使えません**（`[gcode_arcs]` 未対応）。円は短い直線に分けて書いてください |
 | `G20`（インチ） | エラー（本家と同じ） |
-| `SET_KINEMATIC_POSITION` | 本家は `[force_move]` に `enable_force_move: True` が要りますが、こちらは常に使えます。`FORCE_MOVE` はありません |
 | `RESTART` | 本家はホストだけ読み直しますが、こちらはボードごと再起動し、MCU もリセットします（`FIRMWARE_RESTART` と同じ） |
-| `M104` `M105` `M106` `M107` `M140` | 何もしません。`M106` `M107` はマクロで定義すればそちらを使います |
-| `M117` `M118` `RESPOND` | ありません（`[respond]` 未対応）。マクロからは `action_respond_info()` を使います |
+| `M104` `M105` `M106` `M107` `M140` | ヒーターやファンが無いとき、本家と同じく `M104 S0` `M140 S0` `M107` `M106 S0` `M105` は何もせず、ほかは `Unknown command` と返します。`M106` `M107` は `[fan]` か、マクロで定義すればそちらを使います |
 | `SAVE_CONFIG` `SHAPER_CALIBRATE` `SET_INPUT_SHAPER` `BED_MESH_*` `PROBE` など | ありません |
 | 知らないコマンド | `Unknown command:"..."` と表示し、印刷は止めずに次の行へ進みます（本家と同じ） |
 | E（押し出し） | 押し出し機は無いので、E の値を変える移動はエラーになります |
@@ -224,13 +228,13 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 マクロの中から読める `printer` のオブジェクト：
 
-`toolhead` `gcode_move` `print_stats` `virtual_sdcard` `pause_resume` `display_status` `idle_timeout` `motion_report` `system_stats` `stepper_enable` `webhooks` `configfile` `gcode` `output_pin 名前` `pwm_tool 名前` `tmc2209 stepper_*` `gcode_macro 名前`
+`toolhead` `gcode_move` `print_stats` `virtual_sdcard` `pause_resume` `display_status` `idle_timeout` `motion_report` `system_stats` `stepper_enable` `webhooks` `configfile` `gcode` `output_pin 名前` `pwm_tool 名前` `fan` `servo 名前` `tmc2209 stepper_*` `gcode_macro 名前`
 
-`extruder` `heater_bed` `fan` などは無いので、参照すると未定義（undefined）になります。
+`extruder` `heater_bed` などは無いので、参照すると未定義（undefined）になります。
 
 ## 7. 警告とエラーの確かめ方
 
-- **エラー**（必須のオプションが無い、値が範囲外、`[include]`、`gear_ratio`、`hardware_pwm` など）：読み込みが止まり、画面の起動表示と起動ログに `printer.cfg error: ...` が出ます。MCU にはつなぎません
+- **エラー**（必須のオプションが無い、値が範囲外、`[include]`、`[pwm_tool]` の `hardware_pwm` など）：読み込みが止まり、画面の起動表示と起動ログに `printer.cfg error: ...` が出ます。MCU にはつなぎません
 - **警告**（読み飛ばしたセクションやオプション）：起動ログに `warning: section [xxx] is not supported yet` や `warning: option [xxx] yyy is not supported` と出ます
 
 起動ログは USB のシリアルコンソールで見られます。PSRAM のあるボード（CoreS3、AtomS3R など）では `http://<IP>/server/files/klippy.log` でも見られます。
@@ -244,11 +248,10 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | 分類 | セクション |
 | --- | --- |
 | 押し出し・温度 | `[extruder]` `[heater_bed]` `[heater_generic]` `[temperature_sensor]` `[temperature_fan]` `[verify_heater]` |
-| ファン | `[fan]` `[heater_fan]` `[controller_fan]` `[fan_generic]`（ファンは `[output_pin]` とマクロで代用。例は `config/atoms3r_printer.cfg` の `M106` `M107`） |
+| ファン | `[heater_fan]` `[controller_fan]` `[fan_generic]` |
 | プローブ・ベッド | `[probe]` `[bltouch]` `[bed_mesh]` `[safe_z_home]` `[z_tilt]` `[quad_gantry_level]` `[screws_tilt_adjust]` |
-| 動きの補助 | `[gcode_arcs]` `[force_move]` `[firmware_retraction]` `[skew_correction]` `[endstop_phase]` `[manual_stepper]` |
-| ペン | `[servo]`（サーボでペンを上げ下げする機体は今は使えません） |
-| マクロの補助 | `[delayed_gcode]` `[save_variables]` `[respond]` `[idle_timeout]`（状態は返しますが設定は効きません） |
+| 動きの補助 | `[firmware_retraction]` `[skew_correction]` `[endstop_phase]` `[manual_stepper]` |
+| マクロの補助 | `[save_variables]` |
 | 表示・LED | `[display]` `[menu]` `[neopixel]` `[led]` |
 | 測定 | `[adxl345]` `[lis2dw]` `[resonance_tester]` |
 | 構成 | `[mcu 名前]` `[board_pins]` `[duplicate_pin_override]` `[static_digital_output]` `[include]`（これはエラー） |

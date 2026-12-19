@@ -312,40 +312,80 @@ Printer::check_active(double max_step_gen_time)
         double pt = itersolve_check_active(s->active_sk(), max_step_gen_time);
         if (pt == 0.)
             continue;
-        send_enable(*s, pt, true);
-        if (!tmcs_.empty())
-            tmc_enable_pending_ = true;
-        if (mcu_.is_fileoutput() && !s->phase_known
-            && std::any_of(tmcs_.begin(), tmcs_.end(),
-                           [&s](const std::unique_ptr<Tmc2209> &t) {
-                               return t->stepper_name() == s->name;
-                           })) {
-            // tmc.py _do_enable() (a reactor callback): the first time,
-            // "Pausing toolhead to calculate phase offset" -> wait_moves()
-            s->phase_known = true;
-            batch_callbacks_.push_back([this] { wait_moves(); });
-        }
+        motor_enable(*s, pt);
     }
+}
+
+void
+Printer::motor_enable(PrinterStepper &s, double print_time)
+{
+    // stepper_enable.py EnableTracking.motor_enable() and the TMC driver's
+    // enable callback (tmc.py _handle_stepper_enable)
+    send_enable(s, print_time, true);
+    if (!tmcs_.empty())
+        tmc_enable_pending_ = true;
+    if (mcu_.is_fileoutput() && !s.phase_known
+        && std::any_of(tmcs_.begin(), tmcs_.end(),
+                       [&s](const std::unique_ptr<Tmc2209> &t) {
+                           return t->stepper_name() == s.name;
+                       })) {
+        // tmc.py _do_enable() (a reactor callback): the first time,
+        // "Pausing toolhead to calculate phase offset" -> wait_moves()
+        s.phase_known = true;
+        batch_callbacks_.push_back([this] { wait_moves(); });
+    }
+}
+
+void
+Printer::motor_disable(PrinterStepper &s, double print_time)
+{
+    // EnableTracking.motor_disable() and tmc.py _do_disable()
+    send_enable(s, print_time, false);
+    for (auto &t : tmcs_)
+        if (t->stepper_name() == s.name)
+            t->do_disable();
+    tmc_initialized_ = false; // set the drivers up again before a move
+}
+
+bool
+Printer::set_motors_enable(const std::vector<PrinterStepper *> &list,
+                           bool enable)
+{
+    // stepper_enable.py set_motors_enable()
+    // Flush steps to ensure all auto enable callbacks invoked
+    toolhead_->flush_step_generation();
+    double print_time = NAN;
+    bool did_change = false;
+    for (PrinterStepper *s : list) {
+        if (s->enabled == enable)
+            continue;
+        if (std::isnan(print_time)) {
+            // Dwell for sufficient delay from any previous auto enable
+            if (!enable)
+                toolhead_->dwell(DISABLE_STALL_TIME);
+            print_time = toolhead_->get_last_move_time();
+        }
+        if (enable)
+            motor_enable(*s, print_time);
+        else
+            motor_disable(*s, print_time);
+        did_change = true;
+    }
+    // Dwell to ensure sufficient delay prior to a future auto enable
+    if (did_change && !enable)
+        toolhead_->dwell(DISABLE_STALL_TIME);
+    return did_change;
 }
 
 void
 Printer::motor_off(std::string *err)
 {
     (void)err;
-    // stepper_enable.py set_motors_enable(): flush steps so that every
-    // automatic enable is done, then dwell around the disable
-    toolhead_->flush_step_generation();
-    bool any = std::any_of(steppers_.begin(), steppers_.end(),
-                           [](const std::unique_ptr<PrinterStepper> &s) {
-                               return s->enabled;
-                           });
-    if (any) {
-        toolhead_->dwell(DISABLE_STALL_TIME);
-        double pt = toolhead_->get_last_move_time();
-        for (auto &s : steppers_)
-            if (s->enabled)
-                send_enable(*s, pt, false);
-    }
+    // stepper_enable.py motor_off()
+    std::vector<PrinterStepper *> all;
+    for (auto &s : steppers_)
+        all.push_back(s.get());
+    set_motors_enable(all, false);
     for (auto &t : tmcs_)
         t->do_disable();
     tmc_initialized_ = false;
@@ -354,8 +394,6 @@ Printer::motor_off(std::string *err)
         l[0] = 1.;
         l[1] = -1.;
     }
-    if (any)
-        toolhead_->dwell(DISABLE_STALL_TIME);
 }
 
 } // namespace kl

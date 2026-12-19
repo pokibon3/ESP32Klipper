@@ -8,6 +8,7 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/output_pin.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/fan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/servo.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/force_move.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/input_shaper.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/kinematics.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/gcode_move.cpp

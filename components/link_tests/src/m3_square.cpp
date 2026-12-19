@@ -57,7 +57,13 @@ run_m3_square_test(const std::string &port, int baud, const std::string &cfg,
     };
     Printer p;
     std::string err;
-    if (!p.load_config(cfg, &err)) {
+    // SET_KINEMATIC_POSITION (a manual origin) needs [force_move], as in
+    // Klipper.  At the top: the end of printer.cfg may be the SAVE_CONFIG
+    // block.
+    std::string text = cfg;
+    if (text.find("[force_move]") == std::string::npos)
+        text = "[force_move]\nenable_force_move: True\n\n" + text;
+    if (!p.load_config(text, &err)) {
         rep.printf("config error: %s\n", err.c_str());
         return false;
     }

@@ -80,7 +80,8 @@ main(int argc, char **argv)
     std::stringstream ss;
     ss << f.rdbuf();
     // Before the SAVE_CONFIG block at the end of the file
-    std::string cfg = "[idle_timeout]\ntimeout: 2\n\n" + ss.str();
+    std::string cfg = "[idle_timeout]\ntimeout: 2\n\n"
+                      "[force_move]\nenable_force_move: True\n\n" + ss.str();
     kl::Printer p;
     std::string err;
     if (!p.load_config(cfg, &err) || !p.connect(port, 250000, &err)) {
