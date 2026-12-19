@@ -14,6 +14,66 @@
 
 namespace kl {
 
+// stepper.py parse_gear_ratio(): "gear_ratio: 80:20, 3:1" (getlists with
+// seps (':', ','), count 2) -> the product of the ratios
+static bool
+parse_gear_ratio(ConfigSection &sec, double *out, std::string *err)
+{
+    *out = 1.;
+    if (!sec.has("gear_ratio"))
+        return true;
+    std::string value = sec.get("gear_ratio");
+    std::string where = "Option 'gear_ratio' in section '" + sec.get_name()
+                        + "'";
+    auto strip = [](const std::string &t) {
+        size_t b = t.find_first_not_of(" \t\r\n");
+        if (b == std::string::npos)
+            return std::string();
+        return t.substr(b, t.find_last_not_of(" \t\r\n") - b + 1);
+    };
+    auto parse_float = [](const std::string &t, double *v) {
+        if (t.empty())
+            return false;
+        char *end;
+        *v = strtod(t.c_str(), &end);
+        return *end == '\0';
+    };
+    if (strip(value).empty())
+        return true;
+    size_t pos = 0;
+    while (pos <= value.size()) {
+        size_t comma = value.find(',', pos);
+        std::string pair = strip(value.substr(pos, comma == std::string::npos
+                                                        ? std::string::npos
+                                                        : comma - pos));
+        pos = comma == std::string::npos ? value.size() + 1 : comma + 1;
+        if (pair.empty())
+            continue; // getlists() skips empty items of the outer list
+        std::vector<double> nums;
+        size_t p = 0;
+        while (p <= pair.size()) {
+            size_t colon = pair.find(':', p);
+            std::string part = strip(pair.substr(
+                p, colon == std::string::npos ? std::string::npos
+                                              : colon - p));
+            p = colon == std::string::npos ? pair.size() + 1 : colon + 1;
+            double v;
+            if (!parse_float(part, &v)) {
+                *err = "Unable to parse option 'gear_ratio' in section '"
+                       + sec.get_name() + "'";
+                return false;
+            }
+            nums.push_back(v);
+        }
+        if (nums.size() != 2) {
+            *err = where + " must have 2 elements";
+            return false;
+        }
+        *out *= nums[0] / nums[1];
+    }
+    return true;
+}
+
 static constexpr double MAX_STEPCOMPRESS_ERROR = 0.000025;
 static constexpr double MIN_BOTH_EDGE_DURATION = 0.000000500;
 static constexpr double MIN_OPTIMIZED_BOTH_EDGE_DURATION = 0.000000150;
@@ -88,17 +148,18 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err)
     s->rotation_distance = sec.getfloat("rotation_distance", 0., NAN, NAN, 0.);
     if (!sec.has("rotation_distance"))
         sec.get("rotation_distance"); // records "must be specified"
-    int64_t microsteps = sec.getint("microsteps");
+    int64_t microsteps = sec.getint("microsteps", 0, 1);
+    if (!sec.has("microsteps"))
+        sec.get("microsteps"); // records "must be specified"
     int64_t full_steps = sec.getint("full_steps_per_rotation", 200, 1);
     if (full_steps % 4) {
         *err = "full_steps_per_rotation invalid in section '" + s->name + "'";
         return false;
     }
-    if (sec.has("gear_ratio")) {
-        *err = "gear_ratio is not supported yet (" + s->name + ")";
+    double gearing;
+    if (!parse_gear_ratio(sec, &gearing, err))
         return false;
-    }
-    double steps_per_rotation = (double)(full_steps * microsteps);
+    double steps_per_rotation = (double)(full_steps * microsteps) * gearing;
     s->step_dist = s->rotation_distance / steps_per_rotation;
     if (sec.has("step_pulse_duration"))
         s->step_pulse_duration = sec.getfloat("step_pulse_duration", 0., 0.,

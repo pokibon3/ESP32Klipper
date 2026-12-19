@@ -76,7 +76,7 @@ gcode:
 | | Input Shaper | ○ | △ | `[input_shaper]` に値を書けば使える。共振測定は無い |
 | | 共振測定（加速度センサー、`TEST_RESONANCES`、`SHAPER_CALIBRATE`） | ○ | × | |
 | | 円弧（G2/G3、`[gcode_arcs]`） | ○ | ○ | 本家と同じく `[gcode_arcs]` があるときだけ。G17/G18/G19 も |
-| | `gear_ratio` | ○ | × | 起動時にエラー |
+| | `gear_ratio` | ○ | ○ | |
 | ステッパー | TMC2209（UART） | ○ | ○ | `SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | | ほかの TMC（2208、2130、2240、5160） | ○ | × | |
 | | センサレス原点復帰（`diag_pin`） | ○ | ○ | |
