@@ -142,6 +142,7 @@ gcode:
 - Input Shaper の共振測定（`TEST_RESONANCES`、`SHAPER_CALIBRATE`）。`[input_shaper]` に値を書けば使える
 - TMC の位相オフセットの追跡、StallGuard の連続取得
 - 描画中のプレビュー、日本語表示
+- 3D プリンタの機能（押出機、ヒーター、ベッドメッシュなど）。対応の計画は `docs/design.md` の第 14 章
 
 ## 使い方
 

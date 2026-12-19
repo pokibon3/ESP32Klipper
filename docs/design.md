@@ -18,8 +18,8 @@ CYD（ESP32-2432S028R）または M5Stack CoreS3 を Raspberry Pi＋Klippy の�
 **非目標**
 
 - ファームでの G-code の最適化（経路並べ替え、ペンアップ移動の削減など）。ファームは受け取った G-code を書かれた順に描く。最適化は G-code を作る側で行う（名刺やカードは pochitron2 のリポジトリの `tools/card/` のスクリプトが書き出す前に並べ替える）
-- ヒーター、押出機、ベッドメッシュなど 3D プリンタ固有の機能
-- pressure advance、複数 MCU、共振の測定（Input Shaper は測定済みの値の適用のみ対応）
+- ヒーター、押出機、ベッドメッシュなど 3D プリンタ固有の機能、pressure advance（ペンプロッタとしては対象外。2026-12-19 に 3D プリンタ対応を計画した。第 14 章）
+- 複数 MCU、共振の測定（Input Shaper は測定済みの値の適用のみ対応）
 - Klippy（Python）の移植。必要な部分を C/C++ で再実装する
 
 **前提**
@@ -1024,3 +1024,39 @@ SKR Pico が手元になかったため、M2・M3 は「仮想 MCU」で検証�
 - [ ] JC3248W535 で SKR Pico とつなぐ UART の端子とピン（AtomS3R は Grove の G1・G2 に決定）
 
 決定済みの項目（機構、原点復帰、ペン昇降、基準バージョン、公開、USB Host）は第 1 章の決定事項に移した。
+
+## 14. 3D プリンタ対応の計画（2026-12-19）
+
+ペンプロッタとして動いたので、次は 3D プリンタに対応する（pochitron2 の 3D プリンタ版を想定）。MCU は今と同じ SKR Pico で、ヒーター（HE0、BED）、温度センサー（TH0、THB）、ファンの端子がそろっている。ホストは Klipper と同じ分担のまま、足りない機能を C++ で足していく。
+
+**安全の考え方**
+
+Klipper では、ヒーターの PWM をホストが MCU に送るたびに `max_duration` を付け、ホストからの更新が途切れると MCU がヒーターを切る。この仕組みをそのまま使うので、ESP32 が止まっても、WiFi が切れてもヒーターは切れる。そのうえで、ホスト側の熱暴走の検出（`verify_heater`）を、最初にヒーターを温める前に必ず入れる。`[idle_timeout]` も同じ段階で入れ、待機が続いたらヒーターとモーターを切る。
+
+**段階**
+
+| 段階 | 内容 | 完了条件 |
+| --- | --- | --- |
+| P0 すぐできるもの | G2/G3（ホストで直線に分ける）、M117/M118・`RESPOND`・`STATUS`・`HELP`、`[idle_timeout]`、`[delayed_gcode]`、`[servo]`、`[fan]`、`hardware_pwm`、`gear_ratio`、TMC2208、`FORCE_MOVE`・`SET_STEPPER_ENABLE`、運動学 corexz・hybrid_corexy（Klipper の C コードがある） | ペンプロッタでも使える。仮想 MCU で各命令の MCU への送信が本家と一致 |
+| P0' CPU の見積もり | 押出機つきの G-code を、押出機のステッパーとプレッシャーアドバンス（`kin_extruder.c` を無改造で使う）だけ足した仮の構成で流し、`stepgen_time` と 1 行の処理時間を測る | 狙う速さで CPU の割合が 50% 未満。届かなければ速さかマイクロステップの目標を下げる |
+| P1 1 つ印刷できる | `[extruder]`、`[heater_bed]`、温度センサー（MCU の `analog_in` を問い合わせ、サーミスタの表で換算。3950、104GT-2、PT1000 など）、PID 制御と `PID_CALIBRATE`、`verify_heater`、M104/M109/M140/M190・`TEMPERATURE_WAIT`、M106/M107・`[heater_fan]`・`[temperature_sensor]`、M221、`SET_PRESSURE_ADVANCE`、低温での押し出しの禁止（`min_extrude_temp`）、Mainsail の温度表示（`heaters`、各ヒーターの状態、`server.temperature_store`） | 実機で 20mm のキューブが印刷できる。ヒーターの線を抜く・センサーを外すと、熱暴走として止まる |
+| P2 スライサーの G-code をそのまま | `[exclude_object]`、`[firmware_retraction]`（G10/G11）、M73、`[include]`、`SAVE_CONFIG`（PID や Z オフセットの保存） | PrusaSlicer・OrcaSlicer の Klipper 向け設定で書き出した G-code が、手直しなしで印刷できる |
+| P3 ベッドの調整 | `[probe]`、`[bltouch]`、`[safe_z_home]`、Z オフセット、`[bed_mesh]`、`z_tilt` | ベッドメッシュを取って、補正を効かせて印刷できる |
+
+TMC2130・TMC5160・TMC2240（SPI）、`[neopixel]`、delta などの運動学（原点復帰と範囲の判定を Python から移す必要がある）は、必要になったときに足す。
+
+**CPU の見積もり**
+
+ステップの計算は 1 ステップ約 15µs かかる（ESP32-S3 の FPU は単精度だけで、double はソフトウェア演算。2026-12-15 に AtomS3R で実測）。よくある 3D プリンタ（XY 80 ステップ/mm、16 マイクロステップ）を 100 mm/s で動かすと、CoreXY の 2 つのモーターで毎秒約 16,000 ステップになり、XY だけで CPU の約 25% を使う。押出機（毎秒 1,000〜2,000 ステップ程度）とプレッシャーアドバンスの計算、Z、マクロの展開を足して 30〜40% と見ている。Ender 3 くらいの速さなら届く見込みで、200 mm/s を超える高速機はマイクロステップを下げる必要がある。この見積もりを P0' で確かめてから P1 に進む。
+
+**ボード**
+
+3D プリントの G-code は数 MB〜数十 MB あり、短い線が多い。microSD と PSRAM のある ESP32-S3 のボード（JC3248W535、CoreS3）を対象にする。AtomS3R は microSD がなく内蔵の 8MB だけなので、小さな G-code の試験にとどめる。CYD（PSRAM なし、1 行平均 7.5ms）は対象にしない。
+
+**未決事項**
+
+- [ ] 最初に使う 3D プリンタの機体（pochitron2 の 3D プリンタ版か、既存の機体か）と、そのボードのピン
+- [ ] 狙う速さ（P0' の測定のあとで決める）
+- [ ] サーミスタの表を printer.cfg の `sensor_type` 名で本家と合わせる範囲
+- [ ] ESP32 の 2 つ目のコアにステップ計算を移すかどうか（今の負荷の分け方を測ってから）
+
