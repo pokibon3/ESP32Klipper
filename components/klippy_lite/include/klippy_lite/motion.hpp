@@ -124,6 +124,10 @@ private:
     steppersync *ss_;
     std::vector<trapq *> trapqs_;
     std::vector<stepper_kinematics *> sks_;
+    // ESP32: per-stepper step generation time (stepgen_prof.c) at the last
+    // flush, for the "slow" trace event
+    std::vector<stepcompress *> scs_;
+    std::vector<double> prof_last_;
     std::vector<std::function<void(double, double)>> flush_callbacks_;
     MotionQueuingConfig cfg_;
     double kin_flush_delay_ = SDS_CHECK_TIME;

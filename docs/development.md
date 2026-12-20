@@ -430,3 +430,15 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 本家との比較：`tools/klipper_ref/cases/extruder.cfg`（SKR Pico の E0、ヒーターつき）で `extruder.gcode`（Bambu Studio でスライスしたドームの1・2層目、約 1000 行。途中でプレッシャーアドバンスの値と平滑化の時間を変え、最後に絶対 E・押し出しだけの移動・引き戻し）。押出機のステップ（`queue_step` 3151 個、向きの切り替え 330 回）を含めて一致する。ヒーターはまだ無いので `--ignore-pins gpio23,gpio27` でヒーターの MCU オブジェクトを除いて比べる。コマンドの返答とエラー（`extruder_cmds.gcode`、`extruder_error.gcode`、`extruder_pa_error.gcode`、`[extruder]` なしの `extruder_none.gcode`）も一致する。
 
 仮想 MCU（`tools/sim_mcu`）に ADC（`adccmds.c`、gpio26〜29、`ADC_MAX` 4095、読みは 25℃ ほどの固定値）を足した。本家はヒーターの温度センサーに `ADC_MAX` を要るので、これが無いと本家の側が動かない。
+
+## CPU の使い方の測定（P0'、2026-12-20）
+
+押出機を足した構成で、2 つのコアの使い方とステッパーごとの計算時間を AtomS3R で測るための道具。結果は [design.md](design.md) 14 章の「P0' の測定結果」。
+
+- **`system_stats.cpu`**（ESP32 だけ。起動からの秒数）
+  - `steppers`：ステッパーごとに `[生成 コア0, 生成 コア1, 圧縮 コア0, 圧縮 コア1, 回数]`。本家の `steppersync.c` は、ステッパーごとのスレッドで `itersolve_generate_steps()` と `stepcompress_flush()` を呼ぶ。この2つを、リンカの `--wrap` で計る（`components/chelper/port/stepgen_prof.c`）。本家の C は変えていない。時間は呼び出しの実時間で、呼び出しを始めたコアに数える
+  - `cores`：`[コア0 の待機, コア1 の待機, 経過]`
+  - `tasks`：FreeRTOS のタスクごとの実行時間（同じ名前は足す。ステッパーのスレッドは `pthread`）
+  - このため `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS` と 64 ビットのカウンタを有効にした
+- **`slow` の記録**：ステップ生成のたびに、一番遅かったステッパーを `trace_dump()` に残す。a はステッパーの番号（コア 1 で動いたときは +10）、b はその時間、c は全ステッパーの合計（秒）
+- **ホストでの再現**：`FLUSH_TRACE=1 build/host/batch_host ...` で、ステップ生成のたびに `flush <開始> <終了> <全体の秒数> <ステッパーごとの秒数...>` を標準エラーに出す。ホストでは `steppersync.c` だけを、コンパイル時の定義で計測用の関数に向けている

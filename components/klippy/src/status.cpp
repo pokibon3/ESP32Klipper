@@ -9,8 +9,57 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <map>
+#include <memory>
+
+#ifdef ESP_PLATFORM
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#endif
 
 namespace kl {
+
+// ESP32 addition (system_stats.cpu): seconds since start, for working out
+// how the load is split between the two cores.
+//   steppers: {name: [gen core0, gen core1, flush core0, flush core1, calls]}
+//     itersolve_generate_steps / stepcompress_flush in steppersync.c's
+//     per-stepper threads (port/stepgen_prof.c)
+//   cores: [idle core0, idle core1, run time since start]
+//   tasks: {task name: run time} (tasks with the same name are summed)
+JValue
+Printer::cpu_stats() const
+{
+    JValue d = JValue::make_dict();
+    JValue st = JValue::make_dict();
+    for (auto &p : steppers_) {
+        double g[2], f[2];
+        uint32_t calls;
+        if (!p->sc || !stepgen_prof_get(p->sc, g, f, &calls))
+            continue;
+        st.dict->set(p->name, JValue::make_list({JValue::number(g[0]), JValue::number(g[1]),
+                                                 JValue::number(f[0]), JValue::number(f[1]),
+                                                 JValue::number(calls)}));
+    }
+    d.dict->set("steppers", st);
+#if defined(ESP_PLATFORM) && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+    UBaseType_t n = uxTaskGetNumberOfTasks() + 4;
+    std::unique_ptr<TaskStatus_t[]> ts(new TaskStatus_t[n]);
+    configRUN_TIME_COUNTER_TYPE total = 0;
+    n = uxTaskGetSystemState(ts.get(), n, &total);
+    std::map<std::string, double> by_name;
+    for (UBaseType_t i = 0; i < n; i++)
+        by_name[ts[i].pcTaskName] += ts[i].ulRunTimeCounter * .000001;
+    JValue tasks = JValue::make_dict();
+    for (auto &kv : by_name)
+        tasks.dict->set(kv.first, JValue::number(kv.second));
+    d.dict->set("tasks", tasks);
+    d.dict->set("cores", JValue::make_list(
+        {JValue::number(ulTaskGetIdleRunTimeCounterForCore(0) * .000001),
+         JValue::number(ulTaskGetIdleRunTimeCounterForCore(1) * .000001),
+         JValue::number(total * .000001)}));
+#endif
+    return d;
+}
 
 namespace {
 
@@ -287,6 +336,7 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("move_time", num(stats_.move_s));
         o.set("render_time", num(stats_.render_s));
         o.set("wait_time", num(stats_.wait_s));
+        o.set("cpu", cpu_stats());
     } else if (name == "stepper_enable") {
         JValue st = JValue::make_dict();
         for (auto &p : steppers_)

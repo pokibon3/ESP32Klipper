@@ -64,7 +64,14 @@ MotionQueuing::allocate_syncemitter(const char *name, bool alloc_sc)
 {
     char tname[16] = {};
     snprintf(tname, sizeof(tname), "%s", name);
-    return steppersync_alloc_syncemitter(ss_, tname, alloc_sc ? 1 : 0);
+    syncemitter *se = steppersync_alloc_syncemitter(ss_, tname,
+                                                    alloc_sc ? 1 : 0);
+    if (alloc_sc) {
+        scs_.push_back(syncemitter_get_stepcompress(se));
+        prof_last_.push_back(0.); // core 0
+        prof_last_.push_back(0.); // core 1
+    }
+    return se;
 }
 
 void
@@ -155,6 +162,38 @@ MotionQueuing::advance_flush_time(double want_flush_time,
                 " sg %.3f -> %.3f) %llu us\n", covered, last_flush_time_,
                 flush_time, last_step_gen_time_, step_gen_time,
                 (unsigned long long)dt);
+    // Slowest stepper thread of this flush (ESP32 only): a = stepper index
+    // (+10 when it ran mostly on core 1), b = its time, c = the sum over all
+    // steppers, both in seconds
+    static const bool flush_trace = getenv("FLUSH_TRACE");
+    if (flush_trace)
+        fprintf(stderr, "flush %.4f %.4f %.6f", last_step_gen_time_,
+                step_gen_time, dt * .000001);
+    int slow = -1;
+    double slow_t = 0., sum_t = 0.;
+    bool slow_core1 = false;
+    for (size_t i = 0; i < scs_.size(); i++) {
+        double g[2], f[2];
+        uint32_t calls;
+        if (!stepgen_prof_get(scs_[i], g, f, &calls))
+            continue;
+        double d0 = g[0] + f[0] - prof_last_[2 * i];
+        double d1 = g[1] + f[1] - prof_last_[2 * i + 1];
+        prof_last_[2 * i] = g[0] + f[0];
+        prof_last_[2 * i + 1] = g[1] + f[1];
+        sum_t += d0 + d1;
+        if (flush_trace)
+            fprintf(stderr, " %.6f", d0 + d1);
+        if (d0 + d1 > slow_t) {
+            slow = (int)i;
+            slow_t = d0 + d1;
+            slow_core1 = d1 > d0;
+        }
+    }
+    if (flush_trace)
+        fprintf(stderr, "\n");
+    if (slow >= 0)
+        trace("slow", slow + (slow_core1 ? 10 : 0), slow_t, sum_t);
     gen_stats_.calls++;
     gen_stats_.total_us += dt;
     gen_stats_.max_us = std::max(gen_stats_.max_us, dt);

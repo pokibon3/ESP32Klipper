@@ -152,6 +152,11 @@ void trdispatch_mcu_setup(struct trdispatch_mcu *tdm
 void trdispatch_start(struct trdispatch *td, uint32_t dispatch_reason);
 void trdispatch_stop(struct trdispatch *td);
 
+// stepgen_prof.c (ESP32: step generation time per stepper and core;
+// returns 0 when there is no record or off ESP32)
+int stepgen_prof_get(struct stepcompress *sc, double gen_s[2]
+                     , double flush_s[2], uint32_t *calls);
+
 // serialqueue_stub.c (benchmark message sink)
 struct bench_sink_stats {
     uint64_t messages, bytes, batches, hash;

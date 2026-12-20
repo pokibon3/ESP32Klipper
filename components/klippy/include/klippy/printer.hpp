@@ -371,6 +371,7 @@ private:
     bool load_macros(std::set<std::string> *handled, std::string *err);
     JDict template_context();
     JValue status_object(const std::string &name);
+    JValue cpu_stats() const; // system_stats.cpu (ESP32 addition)
     bool run_template(const JTemplate &t, const std::string &name,
                       const std::vector<const JDict *> &layers,
                       std::string *err);
