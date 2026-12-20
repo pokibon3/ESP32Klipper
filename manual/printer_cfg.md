@@ -68,7 +68,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | `[pwm_tool 名前]` | 対応 | ペンのソレノイドに使います |
 | `[gcode_macro 名前]` | 対応 | Jinja2 は一部だけ（6 章） |
 | `[homing_override]` | 対応 | |
-| `[input_shaper]` | 対応 | `zv` `zvd` `mzv` `ei` だけ |
+| `[input_shaper]` | 対応 | 共振の測定は無い |
 | `[virtual_sdcard]` | 対応 | `path` は無視（保存先はボードで決まる） |
 | `[pause_resume]` | 対応 | |
 | `[print_stats]` | 対応 | オプションなし |
@@ -154,10 +154,13 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 ### 4.7 `[input_shaper]`
 
-`shaper_type` `shaper_type_x` `shaper_type_y` `shaper_freq_x` `shaper_freq_y` `damping_ratio_x` `damping_ratio_y`
+`shaper_type` `shaper_type_x` `shaper_type_y` `shaper_type_z` `shaper_freq_x` `shaper_freq_y` `shaper_freq_z` `damping_ratio_x` `damping_ratio_y` `damping_ratio_z`
 
-- 形は `zv` `zvd` `mzv` `ei` だけです。`2hump_ei` `3hump_ei` は使えません
-- `SET_INPUT_SHAPER` コマンドは無く、値は printer.cfg でだけ変えられます。`SHAPER_CALIBRATE` など共振の測定もできません（加速度センサーに未対応）
+- 形は本家と同じく `zv` `mzv` `zvd` `ei` `2hump_ei` `3hump_ei` です。`mzv(n=4,t=1.2)` や `ei(v_tol=0.08)` のような引数も使えます
+- `damping_ratio` の上限は形ごとに本家と同じです（`ei` は 0.4、`2hump_ei` は 0.3、`3hump_ei` は 0.2、ほかは 0.99）
+- `SET_INPUT_SHAPER` で、印刷中でも形・周波数・減衰比を変えられます。`SET_INPUT_SHAPER SHAPER_FREQ_X=0 SHAPER_FREQ_Y=0` で切れます。引数なしなら今の値を表示します。変えた値は再起動で printer.cfg の値に戻ります（本家と同じ）
+- `[input_shaper]` があれば、周波数が 0 でもステッパーにシェーパーを付けます（本家と同じ。後から `SET_INPUT_SHAPER` で入れられるように）。`[input_shaper]` が無いときは `SET_INPUT_SHAPER` もありません
+- `SHAPER_CALIBRATE` など共振の測定はできません（加速度センサーに未対応）
 - 本家の `SAVE_CONFIG` で書かれた `#*#` ブロックの値はそのまま使えます
 
 ### 4.8 `[gcode_macro 名前]`
@@ -201,6 +204,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | エンドストップ | `QUERY_ENDSTOPS` `M119` |
 | モーター | `M18` `M84` `SET_STEPPER_ENABLE` `STEPPER_BUZZ` `FORCE_MOVE`（`[force_move]` が要る） |
 | ピン | `SET_PIN` |
+| Input Shaper | `SET_INPUT_SHAPER`（`[input_shaper]` が要る） |
 | 押出機 | `SET_PRESSURE_ADVANCE` `SET_EXTRUDER_ROTATION_DISTANCE` `SYNC_EXTRUDER_MOTION` `ACTIVATE_EXTRUDER`（`[extruder]` が要る） |
 | TMC2209 | `SET_TMC_CURRENT` `SET_TMC_FIELD` `INIT_TMC` `DUMP_TMC` |
 | マクロ | `SET_GCODE_VARIABLE` `SAVE_GCODE_STATE` `RESTORE_GCODE_STATE` |
@@ -215,7 +219,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 | `G20`（インチ） | エラー（本家と同じ） |
 | `RESTART` | 本家はホストだけ読み直しますが、こちらはボードごと再起動し、MCU もリセットします（`FIRMWARE_RESTART` と同じ） |
 | `M104` `M105` `M106` `M107` `M140` | ヒーターやファンが無いとき、本家と同じく `M104 S0` `M140 S0` `M107` `M106 S0` `M105` は何もせず、ほかは `Unknown command` と返します。`M106` `M107` は `[fan]` か、マクロで定義すればそちらを使います |
-| `SAVE_CONFIG` `SHAPER_CALIBRATE` `SET_INPUT_SHAPER` `BED_MESH_*` `PROBE` など | ありません |
+| `SAVE_CONFIG` `SHAPER_CALIBRATE` `BED_MESH_*` `PROBE` など | ありません |
 | 知らないコマンド | `Unknown command:"..."` と表示し、印刷は止めずに次の行へ進みます（本家と同じ） |
 | E（押し出し） | `[extruder]` が無ければ、本家と同じく `Extrude when no extruder present` のエラーになります |
 

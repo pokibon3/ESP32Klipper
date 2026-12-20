@@ -291,11 +291,12 @@ private:
     struct Extruder;
     struct DisplayStatus;
 
+    // extras/input_shaper.py InputShaperParams + AxisInputShaper
     struct ShaperParams {
+        char axis = 'x';
         std::string type;
         double freq = 0., damping = 0.1;
-        int n = 0;
-        double A[5], T[5];
+        std::vector<double> A, T; // current pulses (n = A.size())
     };
 
     // stepper.py PrinterStepper (+ PrinterRail when rail is true)
@@ -342,8 +343,9 @@ private:
                         double *next_min_time); // an OutputPin::Action
     void fan_request_restart(double print_time);
     bool load_input_shaper(ConfigSection sec, std::string *err);
-    bool calc_shaper(ShaperParams &p, std::string *err);
-    void apply_input_shaper();
+    bool apply_input_shaper(std::string *err);
+    bool update_input_shaping(std::string *err);
+    void register_input_shaper_commands();
     void build_stepper_config(PrinterStepper &s);
     void register_commands();
     void setup_toolhead_hooks();
@@ -507,8 +509,8 @@ private:
     std::string tmc_error_msg_;
     void tmc_check_thread();
     std::string shutdown_msg_;
-    ShaperParams shaper_[2];
-    bool have_shaper_ = false;
+    ShaperParams shaper_[3];    // x, y, z
+    bool have_input_shaper_ = false; // [input_shaper] section
     // [printer]
     // pins.py PrinterPins.lookup_pin(): "chip:pin" -> how it is used
     struct PinUse {

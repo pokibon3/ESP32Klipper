@@ -46,6 +46,11 @@ python3 tools/klipper_ref/compare.py --ignore-pins gpio23,gpio27 tools/klipper_r
 python3 tools/klipper_ref/compare.py --ignore-pins gpio23,gpio27 tools/klipper_ref/cases/extruder.cfg tools/klipper_ref/cases/extruder_error.gcode
 python3 tools/klipper_ref/compare.py --ignore-pins gpio23,gpio27 tools/klipper_ref/cases/extruder.cfg tools/klipper_ref/cases/extruder_pa_error.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/messages.cfg tools/klipper_ref/cases/extruder_none.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_type_error.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_damping_error.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_mzv_error.gcode
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_pulses_error.gcode
 ```
 
 `--ignore-pins ピン,ピン` は、そのピンの MCU オブジェクト（設定と命令）を比べません。ESP32Klipper にまだ無い部分（`[extruder]` のヒーター：`gpio23` のヒーター出力と `gpio27` の温度センサー）を除くのに使います。

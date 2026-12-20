@@ -349,7 +349,8 @@ Printer::load_config(const std::string &text, std::string *err,
     debug_stage("tmc, output pins, input shaper");
     if (!setup_endstops(err))
         return false;
-    apply_input_shaper();
+    if (!apply_input_shaper(err))
+        return false;
     // Register stepper kinematics with the toolhead / motion queuing
     trapq *tq = toolhead_->get_trapq();
     for (PrinterStepper *s : kin_steppers()) {
@@ -363,6 +364,7 @@ Printer::load_config(const std::string &text, std::string *err,
     mq_->check_step_generation_scan_windows();
     setup_toolhead_hooks();
     register_commands();
+    register_input_shaper_commands();
     if (!load_sdcard(&handled, err))
         return false;
     debug_stage("endstops, G-code commands");

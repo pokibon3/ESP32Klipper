@@ -73,7 +73,7 @@ gcode:
 | 動きの計算 | trapq、itersolve、stepcompress | ○ | ○ | 本家の C コードを改造せずに使う |
 | | 運動学 `corexy`、`cartesian`、`corexz`、`hybrid_corexy` | ○ | ○ | `hybrid_corexy` の `[dual_carriage]` は無い |
 | | その他の運動学（delta、polar など） | ○ | × | |
-| | Input Shaper | ○ | △ | `[input_shaper]` に値を書けば使える。共振測定は無い |
+| | Input Shaper | ○ | ○ | 本家と同じ形（`2hump_ei` `3hump_ei` と引数つきも）と `SET_INPUT_SHAPER`。共振測定は無い |
 | | 共振測定（加速度センサー、`TEST_RESONANCES`、`SHAPER_CALIBRATE`） | ○ | × | |
 | | 円弧（G2/G3、`[gcode_arcs]`） | ○ | ○ | 本家と同じく `[gcode_arcs]` があるときだけ。G17/G18/G19 も |
 | | `gear_ratio` | ○ | ○ | |

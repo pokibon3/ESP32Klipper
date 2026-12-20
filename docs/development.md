@@ -444,3 +444,10 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 - **ホストでの再現**：`FLUSH_TRACE=1 build/host/batch_host ...` で、ステップ生成のたびに `flush <開始> <終了> <全体の秒数> <ステッパーごとの秒数...>` を標準エラーに出す。ホストでは `steppersync.c` だけを、コンパイル時の定義で計測用の関数に向けている
 - **G-code の場所**：`FLUSH_TRACE=1` のとき、`batch_host` は各行のあとに `line <行番号> <toolhead の print_time>` も出す。重いステップ生成の時刻から、その G-code を探せる（先読みの分だけ行番号は後ろにずれる）
 - **スレッドの名前**：ESP32 では、ステッパーごとのスレッドにステッパーの名前を付けている（`system_stats.cpu.tasks` に出る）。コアには固定していない（stepper_y を別のコアに固定しても効かなかった）
+
+## `SET_INPUT_SHAPER`（`extras/input_shaper.py`、2026-12-20）
+
+- **移したもの**：本家の `input_shaper.py` と `shaper_defs.py` を移した。`SET_INPUT_SHAPER`、Z 軸のシェーパー、形 `2hump_ei` `3hump_ei`、引数つきの形（`mzv(n=4,t=1.2)`、`mzv(tau=0.6)`、`ei(v_tol=0.08)`）、形ごとの `damping_ratio` の上限
+- **`mzv` の計算**：`mzv` の係数は `mathutil.py` の `pseudo_inverse()`（`gaussian_solve()`）を同じ演算の順番で移した。前の版は正規方程式を別の解き方で解いており、本家とビット単位で一致する保証がなかった
+- **シェーパーを付ける条件**：本家と同じく、`[input_shaper]` があれば周波数が 0 でもステッパーにシェーパーを付ける（パルスが 0 個のときは元の位置をそのまま返すので、ステップは変わらない）
+- **本家との比較**：`cases/input_shaper.cfg` と `input_shaper*.gcode` で試す。6 つの形、引数つきの形、Z 軸、切る・入れる、エラー 4 種（形の名前、減衰比の上限、`mzv` の引数、パルス 10 個を超えるとき）で、ステップと返答が一致した
