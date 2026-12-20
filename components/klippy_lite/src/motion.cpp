@@ -12,6 +12,10 @@
 
 #include "klippy_lite/platform.hpp"
 
+#ifdef ESP_PLATFORM
+#include "esp_pthread.h"
+#endif
+
 namespace kl {
 
 std::string
@@ -64,8 +68,23 @@ MotionQueuing::allocate_syncemitter(const char *name, bool alloc_sc)
 {
     char tname[16] = {};
     snprintf(tname, sizeof(tname), "%s", name);
+#ifdef ESP_PLATFORM
+    // steppersync.c starts one step generation thread per syncemitter:
+    // name it after the stepper (FreeRTOS task stats, system_stats.cpu).
+    // Not pinned: pinning stepper_y to the other core than stepper_x and
+    // the extruder did not help (2026-12-20)
+    esp_pthread_cfg_t saved;
+    bool have_saved = esp_pthread_get_cfg(&saved) == ESP_OK;
+    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
+    cfg.thread_name = tname;
+    esp_pthread_set_cfg(&cfg);
+#endif
     syncemitter *se = steppersync_alloc_syncemitter(ss_, tname,
                                                     alloc_sc ? 1 : 0);
+#ifdef ESP_PLATFORM
+    if (have_saved)
+        esp_pthread_set_cfg(&saved);
+#endif
     if (alloc_sc) {
         scs_.push_back(syncemitter_get_stepcompress(se));
         prof_last_.push_back(0.); // core 0

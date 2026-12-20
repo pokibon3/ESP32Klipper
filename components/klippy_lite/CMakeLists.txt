@@ -11,7 +11,8 @@ if(ESP_PLATFORM)
     idf_component_register(
         SRCS ${KLIPPY_LITE_SRCS}
         INCLUDE_DIRS include
-        REQUIRES chelper)
+        REQUIRES chelper
+        PRIV_REQUIRES pthread)
     target_compile_options(${COMPONENT_LIB} PRIVATE ${KLIPPY_LITE_COPTS})
 else()
     add_library(klippy_lite STATIC ${KLIPPY_LITE_SRCS})

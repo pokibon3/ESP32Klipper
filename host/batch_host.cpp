@@ -82,6 +82,7 @@ main(int argc, char **argv)
     const size_t CHUNK = 4096;
     std::string partial;
     int lineno = 0, errors = 0;
+    const bool flush_trace = getenv("FLUSH_TRACE");
     for (size_t off = 0; off < gcode.size(); off += CHUNK) {
         std::string data = partial + gcode.substr(off, CHUNK);
         size_t pos = 0, end;
@@ -89,7 +90,13 @@ main(int argc, char **argv)
             std::string line = data.substr(pos, end - pos);
             pos = end + 1;
             lineno++;
-            if (!printer.run_script(line, &err)) {
+            bool ok = printer.run_script(line, &err);
+            // FLUSH_TRACE (see motion.cpp): toolhead print time after each
+            // line, to find the G-code of a step generation
+            if (flush_trace)
+                fprintf(stderr, "line %d %.4f\n", lineno,
+                        printer.toolhead().print_time());
+            if (!ok) {
                 fprintf(stderr, "line %d: %s: %s\n", lineno, line.c_str(),
                         err.c_str());
                 printer.gcode().respond_error(err); // gcode.py _respond_error
