@@ -2,7 +2,7 @@
 
 > **開発中です。** 実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけです。この組み合わせで、ペンプロッタ（pochitron2）に名刺の G-code などを描けています。CYD、CoreS3、JC3248W535 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
 
-Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
+Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。3D プリンタへの対応も進めています（計画は [docs/design.md](docs/design.md) の 14 章）。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
 
 開発の経緯と試験結果は [docs/development.md](docs/development.md)、設計は [docs/design.md](docs/design.md) にあります。
 
@@ -22,6 +22,10 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 | ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 |
 | MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） |
 | 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** |
+
+### 起動画面
+
+電源を入れるとすぐ、「Pochitron2」のロゴ（pochitron2 の名刺と同じ書体）、ESP32Klipper のバージョン（`git describe`）、いま進めている手順を出します。その間に、裏でストレージ、WiFi、printer.cfg、MCU、Klippy の順に起動を進め、準備ができるとフェードアウトします。どこかの手順で失敗すると、手順ごとの状態の一覧に切り替わり、画面に残ります（タップかボタンで閉じる）。
 
 ### タッチ画面（CYD、CoreS3、JC3248W535）
 
@@ -57,7 +61,7 @@ gcode:
 
 ### Mainsail（ESP32-S3 のボード）
 
-`http://<IP>/` で Mainsail が開きます。Moonraker は使わず、本体が Moonraker 互換 API（WebSocket と HTTP）を出します。ファイルのアップロード・印刷・一時停止・中止、コンソール、printer.cfg の編集、ジョブ履歴、Mainsail の設定の保存が使えます。温度・Web カメラ・更新管理などペンプロッタに要らない API は空の結果を返します。
+`http://<IP>/` で Mainsail が開きます。Moonraker は使わず、本体が Moonraker 互換 API（WebSocket と HTTP）を出します。ファイルのアップロード・印刷・一時停止・中止、コンソール、printer.cfg の編集、ジョブ履歴、Mainsail の設定の保存が使えます。温度・Web カメラ・更新管理などペンプロッタに要らない API は空の結果を返します。HTTP と WebSocket の同時接続は合わせて 13 本までです（ブラウザ 1 つで最大 7 本ほど使います）。
 
 ### 本家 Klipper との違い
 
@@ -70,6 +74,7 @@ gcode:
 | 動作環境 | Raspberry Pi などの Linux なしで動く | × | ○ | ホストは ESP32 の上の C++ |
 | | MCU のファーム | ○ | ○ | Klipper 純正のまま |
 | | 複数の MCU、`[mcu host]` | ○ | × | |
+| | ステップ生成の速さ | ○ | △ | 1 ステップ約 15µs（ESP32-S3 は倍精度の小数をソフトウェアで計算する）。AtomS3R で、XY 150 mm/s・入力シェーパー・プレッシャーアドバンスありの 3D 印刷の G-code が平均 19%、最大 32%。シェーパーとプレッシャーアドバンスの両方を使って 250 mm/s を出すと追いつかない（`Timer too close`） |
 | 動きの計算 | trapq、itersolve、stepcompress | ○ | ○ | 本家の C コードを改造せずに使う |
 | | 運動学 `corexy`、`cartesian`、`corexz`、`hybrid_corexy` | ○ | ○ | `hybrid_corexy` の `[dual_carriage]` は無い |
 | | その他の運動学（delta、polar など） | ○ | × | |
@@ -106,9 +111,10 @@ gcode:
 | ファイル印刷 | `[virtual_sdcard]`（M20〜M27、`SDCARD_PRINT_FILE`） | ○ | ○ | |
 | | `[pause_resume]`、`[print_stats]`、`CANCEL_PRINT` | ○ | ○ | |
 | | `[idle_timeout]`（待機が続くとモーターを止める） | ○ | ○ | 本家と同じく常に有効（既定 600 秒で `M84`）。`SET_IDLE_TIMEOUT` |
-| Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。温度・Web カメラ・更新管理は空の結果 |
+| Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。温度・Web カメラ・更新管理は空の結果。HTTP と WebSocket の同時接続は合わせて 13 本まで（超えると一番使われていないものを切る） |
+| | `system_stats` | ○ | ○ | 本家の項目に加えて `stepgen_time`（ステップ生成の待ち時間）と、ESP32 では `cpu`（タスクごと・コアごとの実行時間、ステッパーごとのステップ生成時間） |
 | | Mainsail | ○ | ○ | ESP32-S3 のボード |
-| | 本体の画面 | △ | ○ | 本家は `[display]` の LCD か別の KlipperScreen。ここはタッチ画面（CYD、CoreS3、JC3248W535）と AtomS3R の画面 |
+| | 本体の画面 | △ | ○ | 本家は `[display]` の LCD か別の KlipperScreen。ここはタッチ画面（CYD、CoreS3、JC3248W535）と AtomS3R の画面、起動画面 |
 | | WiFi の設定ページ、アクセスポイント | × | ○ | 本家は Linux の設定 |
 
 **printer.cfg のセクション**
@@ -139,6 +145,9 @@ gcode:
 - 本家は G-code ファイルを 8KB ずつ読んで行の一覧を作りますが、ここでは 1KB ずつ読んで 1 行ずつ処理します（メモリ節約）。
 - CYD はメモリが少ないため、ステップの先送り・移動履歴・先読みを短くしています（計算結果は同じ。本家の値で計算したものと一致することを確認済み）。
 - 本家は G-code の解析とマクロの展開に Python を使いますが、ここでは C++ です。CYD では 1 行あたり平均 7.5ms で処理します。
+- ステップの生成は本家と同じく、`steppersync.c` がステッパーごとにスレッドを作って並べて計算します。ESP32 では FreeRTOS のタスク（優先度 5、コアには固定しない）になり、2 つのコアに分かれて動きます。タスクの名前はステッパーの名前です。
+- Mainsail に出る Klipper のバージョンは `v0.13.0-esp32klipper` で固定です。ESP32Klipper 自体のバージョンは起動画面に出します。
+- API の JSON の文字列に UTF-8 として正しくないバイトがあると、U+FFFD に置き換えます（WebSocket では正しくない UTF-8 があるとブラウザが接続を切るため）。
 
 ### 未対応
 

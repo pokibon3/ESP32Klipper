@@ -8,6 +8,7 @@
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
 - SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
+- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。次は P1（ヒーター、温度、PID）
 
 ## ソースの構成
 
@@ -438,12 +439,12 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 - **`system_stats.cpu`**（ESP32 だけ。起動からの秒数）
   - `steppers`：ステッパーごとに `[生成 コア0, 生成 コア1, 圧縮 コア0, 圧縮 コア1, 回数]`。本家の `steppersync.c` は、ステッパーごとのスレッドで `itersolve_generate_steps()` と `stepcompress_flush()` を呼ぶ。この2つを、リンカの `--wrap` で計る（`components/chelper/port/stepgen_prof.c`）。本家の C は変えていない。時間は呼び出しの実時間で、呼び出しを始めたコアに数える
   - `cores`：`[コア0 の待機, コア1 の待機, 経過]`
-  - `tasks`：FreeRTOS のタスクごとの実行時間（同じ名前は足す。ステッパーのスレッドは `pthread`）
+  - `tasks`：FreeRTOS のタスクごとの実行時間（同じ名前は足す。ステッパーのスレッドはステッパーの名前。名前は表示できる ASCII だけにする）
   - このため `CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS` と 64 ビットのカウンタを有効にした
 - **`slow` の記録**：ステップ生成のたびに、一番遅かったステッパーを `trace_dump()` に残す。a はステッパーの番号（コア 1 で動いたときは +10）、b はその時間、c は全ステッパーの合計（秒）
 - **ホストでの再現**：`FLUSH_TRACE=1 build/host/batch_host ...` で、ステップ生成のたびに `flush <開始> <終了> <全体の秒数> <ステッパーごとの秒数...>` を標準エラーに出す。ホストでは `steppersync.c` だけを、コンパイル時の定義で計測用の関数に向けている
 - **G-code の場所**：`FLUSH_TRACE=1` のとき、`batch_host` は各行のあとに `line <行番号> <toolhead の print_time>` も出す。重いステップ生成の時刻から、その G-code を探せる（先読みの分だけ行番号は後ろにずれる）
-- **スレッドの名前**：ESP32 では、ステッパーごとのスレッドにステッパーの名前を付けている（`system_stats.cpu.tasks` に出る）。コアには固定していない（stepper_y を別のコアに固定しても効かなかった）
+- **スレッドの名前**：ESP32 では、ステッパーごとのスレッドにステッパーの名前を付けている（`system_stats.cpu.tasks` に出る）。コアには固定していない（stepper_y を別のコアに固定しても効かなかった）。名前は `esp_pthread_set_cfg()` で付け、作り終えたら klippy タスクの設定を元に戻す（元の設定が無いときは既定の設定に。下の「Mainsail が一瞬つながって Initializing に戻る」）
 
 ## `SET_INPUT_SHAPER`（`extras/input_shaper.py`、2026-12-20）
 
@@ -451,3 +452,18 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 - **`mzv` の計算**：`mzv` の係数は `mathutil.py` の `pseudo_inverse()`（`gaussian_solve()`）を同じ演算の順番で移した。前の版は正規方程式を別の解き方で解いており、本家とビット単位で一致する保証がなかった
 - **シェーパーを付ける条件**：本家と同じく、`[input_shaper]` があれば周波数が 0 でもステッパーにシェーパーを付ける（パルスが 0 個のときは元の位置をそのまま返すので、ステップは変わらない）
 - **本家との比較**：`cases/input_shaper.cfg` と `input_shaper*.gcode` で試す。6 つの形、引数つきの形、Z 軸、切る・入れる、エラー 4 種（形の名前、減衰比の上限、`mzv` の引数、パルス 10 個を超えるとき）で、ステップと返答が一致した
+
+## Mainsail が一瞬つながって Initializing に戻る（2026-12-20）
+
+- **症状**：Mainsail の画面が一瞬出たあと「Initializing」に戻る。その前には「Connection Failed」も出た
+- **原因 1（同時接続数）**：HTTP サーバーの同時接続は 7 本までで、超えると一番使われていない接続を切る。ブラウザは WebSocket のほかに通常の接続を何本も開くので、WebSocket が切られることがあった。通常の接続を 7 本開くと WebSocket が切られることを、Mac から再現した。同時接続を 13 本（`EspServerConfig::max_sockets`）、lwIP のソケットを 20（`CONFIG_LWIP_MAX_SOCKETS`）にした。HTTP サーバーは自分でもソケットを 3 本使い、設定ページの DNS がもう 1 本使うので、同時接続は「ソケット数 − 4」までに抑える
+- **原因 2（壊れたタスク名）**：ステッパーのスレッドに名前を付けるとき、klippy タスクに元のスレッドの設定が無いと、設定を戻していなかった。名前は関数のスタック上の配列を指したまま残り、そのあと klippy タスクが作ったスレッドの名前が壊れた（`\xc0@\xca?`）。Mainsail が定期的に取る `system_stats.cpu.tasks` にこの名前が入り、WebSocket のテキストに正しくない UTF-8 があるとブラウザは接続を切る。設定を必ず戻し、タスク名は表示できる ASCII だけにし、JSON の書き出し（`json_write_string()`）でも正しくない UTF-8 を U+FFFD に置き換えるようにした
+- **確かめ方**：`/printer/objects/query?system_stats` の応答を Python で `decode()` して、正しい UTF-8 かを見る
+
+## 起動画面（2026-12-20）
+
+- **表示**：起動するとすぐ、「Pochitron2」のロゴ、ESP32Klipper のバージョン、いま進めている手順と走るバーを出す（`components/ui/src/boot_screen.cpp`）。手順は今までどおり `klippy_task` が進め、`kl::boot::step()` で知らせる。準備ができるとバーが満ちてフェードアウトする。警告のある手順があれば 4 秒残す。失敗したとき、または WiFi リセットのボタンを押し続けたときは、手順の一覧に切り替える
+- **ロゴ**：`tools/make_splash_logo.py` が、pochitron2 の名刺のツール（`tools/card/ttfont.py`）で名刺と同じ書体（Avenir Next Heavy Italic、macOS の書体）の輪郭を読み、LVGL のアルファ画像（`LV_IMG_CF_ALPHA_8BIT`）にする。幅は 116px（AtomS3R）、280px（320×240）、420px（480×320）。出力は `components/ui/src/splash_logo.c`（生成したファイルなので直接は直さない）。作り直すとき：`python3 tools/make_splash_logo.py [--card-tools <pochitron2>/tools/card]`
+- **バージョン**：`components/ui/CMakeLists.txt` が CMake の構成時に `git describe --tags --always --dirty` を `KL_VERSION` として渡す。`.git/HEAD` と `.git/logs/HEAD` を構成の依存にしているので、コミットやチェックアウトのあとのビルドで更新される。ESP-IDF が部品の依存を調べるとき（スクリプトとして読む）は飛ばす
+- **画面の確認**：`./build/host/ui_screens <出力先> [128x128|480x320]` の `0_boot.png` がスプラッシュ、`0b_boot_failed.png` が失敗のときの一覧
+- **容量**：AtomS3R のアプリ領域の空きは 16% から 12% に、CYD は 24%（画像 3 サイズで約 40KB、Montserrat 12 を追加）
