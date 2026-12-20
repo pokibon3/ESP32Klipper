@@ -648,6 +648,12 @@ klippy_task(void *)
     };
     gcodes->internal_flash = on_flash(gcode_dir);
     p.set_filesystem(gcodes);
+    // SAVE_CONFIG writes printer.cfg where it was read
+    if (have_storage || config_dir != "/data/config") {
+        auto store = std::make_shared<kl::PosixFileSystem>(config_dir);
+        store->internal_flash = on_flash(config_dir);
+        p.set_config_store(store);
+    }
 #if CONFIG_PLOTTER_NETWORK
     auto config = std::make_shared<kl::PosixFileSystem>(config_dir);
     config->internal_flash = on_flash(config_dir);

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 
 namespace kl {
@@ -142,37 +143,226 @@ ConfigFile::parse(const std::string &data, const std::string &filename,
     return true;
 }
 
+const char *
+ConfigFile::autosave_header()
+{
+    return AUTOSAVE_HEADER;
+}
+
+static bool
+starts_with(const std::string &s, const char *p)
+{
+    return s.compare(0, strlen(p), p) == 0;
+}
+
+void
+ConfigFile::find_autosave_data(const std::string &data, std::string *regular,
+                               std::string *autosave)
+{
+    // ConfigAutoSave._find_autosave_data()
+    *regular = data;
+    autosave->clear();
+    std::string adata;
+    size_t pos = data.find(AUTOSAVE_HEADER);
+    if (pos != std::string::npos) {
+        *regular = data.substr(0, pos);
+        adata = strip(data.substr(pos + strlen(AUTOSAVE_HEADER)));
+    }
+    // Check for errors and strip line prefixes
+    if (regular->find("\n#*# ") != std::string::npos
+        || adata.find(AUTOSAVE_HEADER) != std::string::npos) {
+        // "Can't read autosave from config file - autosave state corrupted"
+        *regular = data;
+        return;
+    }
+    std::string out;
+    size_t start = 0;
+    while (true) {
+        size_t nl = adata.find('\n', start);
+        std::string line = adata.substr(start, nl == std::string::npos
+                                                   ? std::string::npos
+                                                   : nl - start);
+        if ((!starts_with(line, "#*#")
+             || (line.size() >= 4 && !starts_with(line, "#*# ")))
+            && !adata.empty()) {
+            // "modifications after header"
+            *regular = data;
+            return;
+        }
+        out += "\n" + (line.size() > 4 ? line.substr(4) : "");
+        if (nl == std::string::npos)
+            break;
+        start = nl + 1;
+    }
+    *autosave = out + "\n";
+}
+
+std::string
+ConfigFile::strip_duplicates(
+    const std::string &data,
+    const std::function<bool(const std::string &, const std::string &)> &has)
+{
+    // ConfigAutoSave._strip_duplicates(): comment_r '[#;].*$',
+    // value_r '[^A-Za-z0-9_].*$'
+    std::vector<std::string> lines;
+    size_t start = 0;
+    while (true) {
+        size_t nl = data.find('\n', start);
+        lines.push_back(data.substr(start, nl == std::string::npos
+                                               ? std::string::npos
+                                               : nl - start));
+        if (nl == std::string::npos)
+            break;
+        start = nl + 1;
+    }
+    std::string section;
+    bool have_section = false, is_dup_field = false;
+    for (auto &line : lines) {
+        std::string pruned = line.substr(0, line.find_first_of("#;"));
+        while (!pruned.empty() && isspace((unsigned char)pruned.back()))
+            pruned.pop_back();
+        if (pruned.empty())
+            continue;
+        if (isspace((unsigned char)pruned[0])) {
+            if (is_dup_field)
+                line = "#" + line;
+            continue;
+        }
+        is_dup_field = false;
+        if (pruned[0] == '[') {
+            section = strip(pruned.substr(1, pruned.size() - 2));
+            have_section = true;
+            continue;
+        }
+        size_t e = 0;
+        while (e < pruned.size()
+               && (isalnum((unsigned char)pruned[e]) || pruned[e] == '_'))
+            e++;
+        std::string field = pruned.substr(0, e);
+        if (have_section && has(section, lower(field))) {
+            is_dup_field = true;
+            line = "#" + line;
+        }
+    }
+    std::string out;
+    for (size_t i = 0; i < lines.size(); i++)
+        out += (i ? "\n" : "") + lines[i];
+    return out;
+}
+
+std::vector<AutoSaveSection>
+ConfigFile::parse_autosave(const std::string &d)
+{
+    // configparser of Klipper's autosave data (append_fileconfig() drops
+    // everything after a '#')
+    std::vector<AutoSaveSection> out;
+    AutoSaveSection *sec = nullptr;
+    std::string *cur = nullptr;
+    std::istringstream in(d);
+    std::string line;
+    while (std::getline(in, line)) {
+        size_t h = line.find('#');
+        if (h != std::string::npos)
+            line = line.substr(0, h);
+        line = strip_inline_comment(line);
+        std::string s = strip(line);
+        if (s.empty())
+            continue;
+        if (cur && isspace((unsigned char)line[0])) {
+            *cur += "\n" + s;
+            continue;
+        }
+        cur = nullptr;
+        if (s[0] == '[') {
+            std::string name = strip(s.substr(1, s.rfind(']') - 1));
+            sec = nullptr;
+            for (auto &x : out)
+                if (x.name == name)
+                    sec = &x;
+            if (!sec) {
+                out.push_back({name, {}});
+                sec = &out.back();
+            }
+            continue;
+        }
+        size_t sep = s.find_first_of(":=");
+        if (!sec || sep == std::string::npos)
+            continue;
+        std::string key = lower(strip(s.substr(0, sep)));
+        std::string val = strip(s.substr(sep + 1));
+        bool found = false;
+        for (auto &kv : sec->options)
+            if (kv.first == key) {
+                kv.second = val;
+                cur = &kv.second;
+                found = true;
+            }
+        if (!found) {
+            sec->options.emplace_back(key, val);
+            cur = &sec->options.back().second;
+        }
+    }
+    return out;
+}
+
+std::string
+ConfigFile::build_config_string(const std::vector<AutoSaveSection> &sections)
+{
+    // RawConfigParser.write(): "[section]\nkey = value\n\n", newlines in
+    // values as "\n\t"; then strip()
+    std::string out;
+    for (const auto &sec : sections) {
+        out += "[" + sec.name + "]\n";
+        for (const auto &kv : sec.options) {
+            std::string v;
+            for (char c : kv.second) {
+                v += c;
+                if (c == '\n')
+                    v += '\t';
+            }
+            out += kv.first + " = " + v + "\n";
+        }
+        out += "\n";
+    }
+    return strip(out);
+}
+
+bool
+ConfigFile::has_option(const std::string &section,
+                       const std::string &option) const
+{
+    auto it = data_.find(section);
+    return it != data_.end() && it->second.count(lower(option));
+}
+
 bool
 ConfigFile::load(const std::string &data, const std::string &filename,
                  IncludeReader reader)
 {
-    // Split off the SAVE_CONFIG block (ConfigAutoSave._find_autosave_data)
-    std::string regular = data, autosave;
-    size_t pos = data.find(AUTOSAVE_HEADER);
-    if (pos != std::string::npos) {
-        regular = data.substr(0, pos);
-        std::istringstream in(data.substr(pos + sizeof(AUTOSAVE_HEADER) - 1));
-        std::string line;
-        bool ok = true;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
-            if (line.empty())
-                continue;
-            if (line.compare(0, 3, "#*#") != 0
-                || (line.size() >= 4 && line.compare(0, 4, "#*# ") != 0)) {
-                ok = false; // modified after the header: ignore autosave
-                break;
-            }
-            autosave += (line.size() > 4 ? line.substr(4) : "") + "\n";
-        }
-        if (!ok)
-            autosave.clear();
-    }
+    // ConfigAutoSave.load_main_config(): the SAVE_CONFIG block adds the
+    // options the regular part does not set
+    std::string regular, autosave;
+    find_autosave_data(data, &regular, &autosave);
     if (!parse(regular, filename, reader, 0))
         return false;
-    // Autosave values override the regular config
-    return parse(autosave, filename, reader, 0);
+    autosave = strip_duplicates(autosave, [this](const std::string &s,
+                                                 const std::string &o) {
+        return has_option(s, o);
+    });
+    autosave_ = parse_autosave(autosave);
+    for (const auto &sec : autosave_) {
+        if (!data_.count(sec.name))
+            order_.push_back(sec.name);
+        auto &d = data_[sec.name];
+        for (const auto &kv : sec.options) {
+            // (no leading empty line, as parse() keeps values)
+            std::string v = kv.second;
+            if (!v.empty() && v[0] == '\n')
+                v.erase(0, 1);
+            d[kv.first] = v;
+        }
+    }
+    return true;
 }
 
 /****************************************************************

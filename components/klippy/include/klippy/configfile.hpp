@@ -63,8 +63,34 @@ private:
     std::string name_;
 };
 
+// A section of the SAVE_CONFIG block, as configparser keeps it: options
+// (lower case) in order, values as Python has them (a value whose first
+// line is empty starts with "\n")
+struct AutoSaveSection {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> options;
+};
+
 class ConfigFile {
 public:
+    // ConfigAutoSave helpers (configfile.py), also used by SAVE_CONFIG:
+    // split printer.cfg into the regular part and the SAVE_CONFIG block
+    // (its lines without the "#*# " prefix; "" when there is none or it
+    // was edited by hand)
+    static void find_autosave_data(const std::string &data,
+                                   std::string *regular,
+                                   std::string *autosave);
+    // _strip_duplicates(): comment out the options of 'data' that has()
+    static std::string strip_duplicates(
+        const std::string &data,
+        const std::function<bool(const std::string &section,
+                                 const std::string &option)> &has);
+    // configparser.write() of the sections, stripped
+    static std::string build_config_string(
+        const std::vector<AutoSaveSection> &sections);
+    static std::vector<AutoSaveSection> parse_autosave(const std::string &d);
+    static const char *autosave_header();
+
     // Reads an [include] file by path; returns false if missing
     using IncludeReader = std::function<bool(const std::string &path,
                                              std::string *data)>;
@@ -86,6 +112,12 @@ public:
     // as errors; here they become warnings for unsupported features)
     std::vector<std::string> unused_options() const;
 
+    bool has_option(const std::string &section,
+                    const std::string &option) const;
+    // The SAVE_CONFIG block, without the options the regular part sets
+    // (those win, as in Klipper)
+    const std::vector<AutoSaveSection> &autosave() const { return autosave_; }
+
     // Raw access (used by ConfigSection)
     const std::string *lookup(const std::string &section,
                               const std::string &option, bool note_valid);
@@ -99,6 +131,7 @@ private:
     std::map<std::string, std::map<std::string, std::string>> data_;
     std::map<std::string, std::map<std::string, bool>> accessed_;
     std::string error_;
+    std::vector<AutoSaveSection> autosave_;
 };
 
 } // namespace kl

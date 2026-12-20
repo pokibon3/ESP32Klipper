@@ -8,7 +8,7 @@
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
 - SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
-- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーター、温度センサー、`PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴まで済んだ（2026-12-20）。次は SKR Pico での机上の試験
+- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーター、温度センサー、`PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴まで済んだ（2026-12-20）。SKR Pico での机上の試験は部品待ち。P2 は `SAVE_CONFIG` が済んだ
 
 ## ソースの構成
 
@@ -509,4 +509,20 @@ ninja -C build/host heater_test && ./build/host/heater_test
 本家との比較：`heaters.cfg` に `[heater_fan]` を足し、`heaters.gcode` に M221 を、エラーに `PID_CALIBRATE`（バッチモードでは温度が来ないので本家と同じく「pid_calibrate interrupted」）、`TARGET` なし、範囲外、`M221 S0` を足した。47 ケースすべて一致する。
 
 容量：AtomS3R のアプリ領域の空きは 9%、CYD は 19%。
+
+## `SAVE_CONFIG`（`configfile.py` の `ConfigAutoSave`、P2、2026-12-20）
+
+- **保存**（`components/klippy/src/save_config.cpp`）：`config_set()`・`config_remove_section()`（本家の `configfile.set()`・`remove_section()`）で決めた設定を、`SAVE_CONFIG` が printer.cfg の終わりの `#*# <---------------------- SAVE_CONFIG ---------------------->` の欄に書く。本家と同じく、本体の同じ項目は `#` でコメントにし、新しいファイルを `printer_autosave.cfg` に書いてから、古いファイルを `printer-YYYYMMDD_HHMMSS.cfg` に、新しいファイルを printer.cfg に名前を変え、再起動する。保存するものが無ければ何もしない。今のところ設定を残すのは `PID_CALIBRATE` だけ（`control`、`pid_Kp`・`pid_Ki`・`pid_Kd`）
+- **読み込み**（`configfile.cpp`）：本家と同じく、本体と `#*#` の欄の両方にある項目は本体を使う（前は欄の方を使っていた）。欄の下を手で書き換えた（`#*# ` で始まらない行がある）ときは欄を読まず、`SAVE_CONFIG` は「Existing config autosave is corrupted」で断る
+- **状態**：`configfile` の `save_config_pending`・`save_config_pending_items`（Mainsail の「SAVE CONFIG」ボタン）
+- **置き場所**：`Printer::set_config_store()`。ESP32 は printer.cfg を読んだところ（内部の `/data/config` か microSD）。内部のフラッシュに書くあいだは klippy のタスクが止まるので、先に移動が終わるのを待つ
+- **本家との違い**：ESP32 は時計が合っていない（SNTP が無く、起動のたびに 1970 年から数える）ので、古いファイルの名前がぶつかったら `_2`、`_3` を付ける。再起動はボードの再起動
+
+本家との比較：`tools/klipper_ref/save_config.py` が本家の `configfile.py`（`ConfigAutoSave`）を MCU なしで直接動かし、`build/host/save_config_test` が同じ printer.cfg と設定でこちらを動かす。`tools/klipper_ref/compare_save_config.py` が、読み込んだ欄、`save_config_pending_items`、エラー、書いたファイルを 1 文字ずつ比べる。7 ケース（新しい欄、上書きと削除、本体が勝つ重複、新しいセクションだけの欄、壊れた欄、保存するものが無い、削除だけ）が一致する。
+
+```sh
+ninja -C build/host save_config_test && python3 tools/klipper_ref/compare_save_config.py
+```
+
+容量：AtomS3R のアプリ領域の空きは 8%、CYD は 18%。
 

@@ -139,6 +139,10 @@ Printer::Printer(const PrinterOptions &opt) : opt_(opt), mcu_("mcu")
                             "Restart firmware, host, and reload config");
     gcode_.register_command("RESTART", restart("RESTART"),
                             "Reload config file and restart host software");
+    gcode_.register_command("SAVE_CONFIG",
+                            [this](GCodeCommand &, std::string *err) {
+                                return cmd_save_config(err);
+                            }, "Overwrite config file and restart");
     // gcode.py: commands available before the config file is loaded
     gcode_.register_command("M110", [](GCodeCommand &, std::string *) {
         return true; // Set Current Line Number
@@ -212,6 +216,7 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     }
     debug_stage("printer.cfg parsed");
+    autosave_ = config_.autosave();
     // [printer] (toolhead.py, kinematics)
     ConfigSection pc = config_.getsection("printer");
     if (!config_.has_section("printer")) {

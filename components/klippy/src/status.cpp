@@ -262,8 +262,9 @@ Printer::status_more(const std::string &name, JValue *out)
         }
         o.set("config", cfg);
         o.set("settings", set);
-        o.set("save_config_pending", JValue::boolean(false));
-        o.set("save_config_pending_items", JValue::make_dict());
+        o.set("save_config_pending", JValue::boolean(save_config_pending_));
+        o.set("save_config_pending_items",
+              save_pending_.dict ? save_pending_ : JValue::make_dict());
         JList w;
         for (const auto &s : warnings_) {
             JValue e = JValue::make_dict();

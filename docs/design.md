@@ -1044,7 +1044,7 @@ Klipper では、ヒーターの PWM をホストが MCU に送るたびに `max
 | P2 スライサーの G-code をそのまま | `[exclude_object]`、`[firmware_retraction]`（G10/G11）、M73、`[include]`、`SAVE_CONFIG`（PID や Z オフセットの保存） | PrusaSlicer・OrcaSlicer の Klipper 向け設定で書き出した G-code が、手直しなしで印刷できる |
 | P3 ベッドの調整 | `[probe]`、`[bltouch]`、`[safe_z_home]`、Z オフセット、`[bed_mesh]`、`z_tilt` | ベッドメッシュを取って、補正を効かせて印刷できる |
 
-P1 の進み具合（2026-12-20）：温度センサー、ヒーター（PID・ウォーターマーク）、`verify_heater`、`[heater_bed]`・`[heater_generic]`・`[temperature_sensor]`、M104/M109/M140/M190・M105・`TEMPERATURE_WAIT`・`SET_HEATER_TEMPERATURE`・`TURN_OFF_HEATERS`、`min_extrude_temp`、状態（`heaters` など）が済んだ。続いて `PID_CALIBRATE`、`[heater_fan]`、M221、`server.temperature_store` も済んだ。残りは SKR Pico での机上の試験と 20mm キューブ。
+P1 の進み具合（2026-12-20）：温度センサー、ヒーター（PID・ウォーターマーク）、`verify_heater`、`[heater_bed]`・`[heater_generic]`・`[temperature_sensor]`、M104/M109/M140/M190・M105・`TEMPERATURE_WAIT`・`SET_HEATER_TEMPERATURE`・`TURN_OFF_HEATERS`、`min_extrude_temp`、状態（`heaters` など）が済んだ。続いて `PID_CALIBRATE`、`[heater_fan]`、M221、`server.temperature_store` も済んだ。残りは SKR Pico での机上の試験と 20mm キューブ（部品待ち）。P2 は `SAVE_CONFIG` が済んだ（2026-12-20）。
 
 TMC2130・TMC5160・TMC2240（SPI）、`[neopixel]`、delta などの運動学（原点復帰と範囲の判定を Python から移す必要がある）は、必要になったときに足す。
 

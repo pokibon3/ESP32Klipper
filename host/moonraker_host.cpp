@@ -68,6 +68,7 @@ main(int argc, char **argv)
         kl::install_sim_homing(p);
     auto gcodes = std::make_shared<kl::PosixFileSystem>(gcodes_dir);
     auto config = std::make_shared<kl::PosixFileSystem>(config_dir);
+    p.set_config_store(config); // SAVE_CONFIG
     p.set_filesystem(gcodes);
     p.gcode().set_responder([](const std::string &m) {
         printf("%s\n", m.c_str());

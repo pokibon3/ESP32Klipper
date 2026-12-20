@@ -10,6 +10,7 @@ set(KLIPPY_SRCS
     ${CMAKE_CURRENT_LIST_DIR}/src/servo.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/extruder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/heaters.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/save_config.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/temperature.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/force_move.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/input_shaper.cpp

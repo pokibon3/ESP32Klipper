@@ -247,6 +247,14 @@ public:
                        std::function<void(bool ok, const std::string &err)>
                            done = nullptr,
                        std::string note = "");
+    // printer.cfg for SAVE_CONFIG: its directory and name.  Without one
+    // SAVE_CONFIG reports that it cannot read the file.
+    void set_config_store(std::shared_ptr<FileSystem> fs,
+                          const std::string &name = "printer.cfg");
+    // configfile.set() / remove_section(): settings for SAVE_CONFIG
+    void config_set(const std::string &section, const std::string &option,
+                    const std::string &value);
+    void config_remove_section(const std::string &section);
     // Storage for virtual_sdcard ([virtual_sdcard] path is ignored)
     void set_filesystem(std::shared_ptr<FileSystem> fs);
     PrintStatsInfo print_stats();
@@ -527,6 +535,13 @@ private:
     void run_calls();
     std::vector<std::function<void(const std::string &)>> response_listeners_;
     std::function<void()> restart_handler_;
+    // ConfigAutoSave (save_config.cpp)
+    bool cmd_save_config(std::string *err);
+    std::vector<AutoSaveSection> autosave_;
+    JValue save_pending_;
+    bool save_config_pending_ = false;
+    std::shared_ptr<FileSystem> config_fs_;
+    std::string config_name_ = "printer.cfg";
     // printer.cfg as loaded (opt_.keep_config)
     std::vector<std::pair<std::string,
                           std::vector<std::pair<std::string, std::string>>>>

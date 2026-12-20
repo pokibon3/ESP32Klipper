@@ -76,6 +76,10 @@ oid は名前に置き換えて比べますが、温度センサーの `query_an
 
 詳しくは `docs/development.md` の「本家 Klipper との突き合わせ」。
 
+## SAVE_CONFIG（compare_save_config.py）
+
+バッチ実行では `SAVE_CONFIG` のファイルの書き込みと再起動を比べられないので、別に比べる。`save_config.py` は本家の `configfile.py` の `ConfigAutoSave` を MCU なしで直接動かし（printer.cfg の写しを読み、`set()`・`remove_section()` をして `SAVE_CONFIG`）、`build/host/save_config_test` は同じことをこちらで行う。`python3 tools/klipper_ref/compare_save_config.py` が両方を走らせて、読み込んだ欄、`save_config_pending_items`、エラー、書いたファイルを比べる。
+
 ## TMC のレジスタの値（tmc_regs.py）
 
 バッチ実行ではドライバーへの書き込みが送られないので、レジスタの値は別に比べる。`python3 tools/klipper_ref/tmc_regs.py --check <printer.cfg>` は、本家の `tmc2208.py`・`tmc2209.py` を MCU との通信だけ差し替えて動かし、`build/host/tmc_regs`（こちらの値）と並べる。`--check` なしなら本家の値だけを出す。

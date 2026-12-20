@@ -782,13 +782,17 @@ Printer::cmd_pid_calibrate(Heater &h, GCodeCommand &g, std::string *err)
     // Log and report results
     double Kp, Ki, Kd;
     calibrate.calc_final_pid(&Kp, &Ki, &Kd);
-    // (no SAVE_CONFIG yet: the values go into printer.cfg by hand)
     gcode_.respond_info(fmt("PID parameters: pid_Kp=%.3f pid_Ki=%.3f"
                             " pid_Kd=%.3f\n"
-                            "Put these parameters in the [%s] section of"
-                            " the printer config file\n"
-                            "(control: pid) and restart the printer.",
-                            Kp, Ki, Kd, h.name.c_str()));
+                            "The SAVE_CONFIG command will update the printer"
+                            " config file\n"
+                            "with these parameters and restart the printer.",
+                            Kp, Ki, Kd));
+    // Store results for SAVE_CONFIG
+    config_set(h.name, "control", "pid");
+    config_set(h.name, "pid_Kp", fmt("%.3f", Kp));
+    config_set(h.name, "pid_Ki", fmt("%.3f", Ki));
+    config_set(h.name, "pid_Kd", fmt("%.3f", Kd));
     return true;
 }
 

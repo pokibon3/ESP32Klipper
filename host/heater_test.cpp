@@ -268,6 +268,19 @@ main(int argc, char **argv)
               && std::fabs(kd / 10.9 - 1.) < .3,
           "PID parameters close to the configured ones (within 30%)");
     check(number(p, "extruder", "target") == 0., "target 0 after PID_CALIBRATE");
+    {
+        kl::JValue cs = p.get_status("configfile");
+        const kl::JValue *pend = cs.dict->find("save_config_pending");
+        const kl::JValue *items = cs.dict->find("save_config_pending_items");
+        const kl::JValue *ex = items && items->dict
+                                   ? items->dict->find("extruder") : nullptr;
+        const kl::JValue *pk = ex && ex->dict ? ex->dict->find("pid_Kp")
+                                              : nullptr;
+        char kps[32];
+        snprintf(kps, sizeof(kps), "%.3f", kp);
+        check(pend && pend->b && pk && pk->s == kps,
+              "PID_CALIBRATE: results pending for SAVE_CONFIG");
+    }
 
     // verify_heater: the heater stops heating (rate 0) -> shutdown after
     // check_gain_time (20 s) plus max_error (120) of accumulated error
