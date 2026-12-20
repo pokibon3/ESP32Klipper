@@ -10,12 +10,61 @@
 #include "mcu_link/json_lite.hpp"
 
 namespace kl {
+namespace {
+
+// Length of the valid UTF-8 sequence at s[i] (a byte >= 0x80), 0 if not
+size_t
+utf8_len(const std::string &s, size_t i)
+{
+    unsigned char c = (unsigned char)s[i];
+    size_t len;
+    unsigned cp;
+    if (c >= 0xc2 && c <= 0xdf) {
+        len = 2; cp = c & 0x1f;
+    } else if (c >= 0xe0 && c <= 0xef) {
+        len = 3; cp = c & 0x0f;
+    } else if (c >= 0xf0 && c <= 0xf4) {
+        len = 4; cp = c & 0x07;
+    } else {
+        return 0;
+    }
+    if (i + len > s.size())
+        return 0;
+    for (size_t k = 1; k < len; k++) {
+        unsigned char d = (unsigned char)s[i + k];
+        if ((d & 0xc0) != 0x80)
+            return 0;
+        cp = cp << 6 | (d & 0x3f);
+    }
+    // Overlong, surrogates, beyond U+10FFFF
+    if ((len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000)
+        || (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff)
+        return 0;
+    return len;
+}
+
+} // namespace
 
 void
 json_write_string(std::string &out, const std::string &s)
 {
     out += '"';
-    for (unsigned char c : s) {
+    const size_t n = s.size();
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= 0x80) {
+            // UTF-8 kept when valid, else U+FFFD: the JSON goes to
+            // WebSocket text frames, and a browser drops the connection
+            // on bad UTF-8 (a task name from garbage once did)
+            size_t len = utf8_len(s, i);
+            if (len) {
+                out.append(s, i, len);
+                i += len - 1;
+            } else {
+                out += "\\ufffd";
+            }
+            continue;
+        }
         switch (c) {
         case '"': out += "\\\""; break;
         case '\\': out += "\\\\"; break;

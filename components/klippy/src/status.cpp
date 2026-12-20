@@ -47,8 +47,14 @@ Printer::cpu_stats() const
     configRUN_TIME_COUNTER_TYPE total = 0;
     n = uxTaskGetSystemState(ts.get(), n, &total);
     std::map<std::string, double> by_name;
-    for (UBaseType_t i = 0; i < n; i++)
-        by_name[ts[i].pcTaskName] += ts[i].ulRunTimeCounter * .000001;
+    for (UBaseType_t i = 0; i < n; i++) {
+        // Printable ASCII only: the JSON goes to a WebSocket text frame,
+        // and a browser drops the connection on bad UTF-8
+        std::string name;
+        for (const char *c = ts[i].pcTaskName; *c && name.size() < 16; c++)
+            name += *c >= 0x20 && *c < 0x7f ? *c : '?';
+        by_name[name] += ts[i].ulRunTimeCounter * .000001;
+    }
     JValue tasks = JValue::make_dict();
     for (auto &kv : by_name)
         tasks.dict->set(kv.first, JValue::number(kv.second));

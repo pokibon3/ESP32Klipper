@@ -82,8 +82,12 @@ MotionQueuing::allocate_syncemitter(const char *name, bool alloc_sc)
     syncemitter *se = steppersync_alloc_syncemitter(ss_, tname,
                                                     alloc_sc ? 1 : 0);
 #ifdef ESP_PLATFORM
-    if (have_saved)
-        esp_pthread_set_cfg(&saved);
+    // Put the task's settings back: without its own, the defaults (the
+    // name must not point at tname after this returns: threads started
+    // later by this task were named from the stack's garbage)
+    if (!have_saved)
+        saved = esp_pthread_get_default_config();
+    esp_pthread_set_cfg(&saved);
 #endif
     if (alloc_sc) {
         scs_.push_back(syncemitter_get_stepcompress(se));
