@@ -17,7 +17,11 @@ class Moonraker;
 struct EspServerConfig {
     int port = 80;
     std::string www_dir = "/www"; // VFS path of Mainsail's files
-    int max_sockets = 7;          // HTTP + WebSocket connections
+    // HTTP + WebSocket connections: a browser opens up to 6 to Mainsail
+    // besides its WebSocket, a remote keeps one more; above this the least
+    // recently used one is closed (it was 7: Mainsail's WebSocket got cut,
+    // "Connection Failed").  Needs CONFIG_LWIP_MAX_SOCKETS >= this + 4.
+    int max_sockets = 13;
     int stack = 16384;            // 8 KB overflowed with Mainsail (JSON in the handler)
     int priority = 3;
     int core = 0;

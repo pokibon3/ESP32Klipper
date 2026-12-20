@@ -6,6 +6,7 @@
 
 #include "moonraker/esp_server.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -14,6 +15,7 @@
 #include <sys/stat.h>
 
 #include "esp_http_server.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
@@ -465,7 +467,10 @@ esp_server_start(Moonraker &mr, const EspServerConfig &cfg, std::string *err)
     srv.cfg = cfg;
     httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
     hc.server_port = cfg.port;
-    hc.max_open_sockets = cfg.max_sockets;
+    // httpd keeps 3 sockets of its own and the WiFi setup page's DNS one
+    // more: a build with fewer lwIP sockets gets fewer connections
+    hc.max_open_sockets = std::min(cfg.max_sockets,
+                                   CONFIG_LWIP_MAX_SOCKETS - 4);
     hc.stack_size = cfg.stack;
     hc.task_priority = cfg.priority;
     hc.core_id = cfg.core;

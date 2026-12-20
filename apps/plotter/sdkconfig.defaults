@@ -18,3 +18,7 @@ CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS=y
 # Run time per task and idle time per core (system_stats.cpu)
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y
+# HTTP server: a browser opens up to 6 connections to Mainsail besides its
+# WebSocket, and a remote keeps another WebSocket (EspServerConfig.max_sockets
+# 13 + 3 of the server's own + the setup page's DNS)
+CONFIG_LWIP_MAX_SOCKETS=20
