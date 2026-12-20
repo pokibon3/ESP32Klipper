@@ -92,4 +92,4 @@ target_link_libraries(tmc_regs PRIVATE link_tests)
 
 # Heaters, temperature sensors and verify_heater on the simulated MCU
 add_executable(heater_test heater_test.cpp)
-target_link_libraries(heater_test PRIVATE link_tests)
+target_link_libraries(heater_test PRIVATE moonraker link_tests)

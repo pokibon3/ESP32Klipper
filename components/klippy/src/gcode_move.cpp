@@ -37,6 +37,19 @@ Printer::register_commands()
     reg("M220", &Printer::cmd_M220);
     reg("SET_VELOCITY_LIMIT", &Printer::cmd_SET_VELOCITY_LIMIT);
     reg("GET_POSITION", &Printer::cmd_GET_POSITION);
+    gcode_.register_command("M221", [this](GCodeCommand &g, std::string *e) {
+        // cmd_M221(): Set extrude factor override percentage
+        double def = 100., v;
+        if (!g.get_float("S", &v, e, &def, NAN, NAN, 0.))
+            return false;
+        double new_extrude_factor = v / 100.;
+        double last_e_pos = gm_.last_position[3];
+        double e_value = (last_e_pos - gm_.base_position[3])
+                         / gm_.extrude_factor;
+        gm_.base_position[3] = last_e_pos - e_value * new_extrude_factor;
+        gm_.extrude_factor = new_extrude_factor;
+        return true;
+    });
     gcode_.register_command("G90", [this](GCodeCommand &, std::string *) {
         gm_.absolute_coord = true;
         return true;

@@ -3,6 +3,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
 #include "klippy/gcode.hpp"
+#include "klippy/jinja.hpp"
 
 #include <cctype>
 #include <cmath>
@@ -122,9 +123,9 @@ GCodeCommand::get_float(const std::string &name, double *out, std::string *err,
     else if (!std::isnan(below) && v >= below) { why = "must be below"; lim = below; }
     if (why) {
         if (err) {
-            char buf[64];
-            snprintf(buf, sizeof(buf), " %g", lim);
-            *err = "Error on '" + commandline_ + "': " + name + " " + why + buf;
+            // Python's str() of the float limit ("0.0")
+            *err = "Error on '" + commandline_ + "': " + name + " " + why
+                   + " " + JValue::number(lim).to_str();
         }
         return false;
     }

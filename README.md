@@ -61,7 +61,7 @@ gcode:
 
 ### Mainsail（ESP32-S3 のボード）
 
-`http://<IP>/` で Mainsail が開きます。Moonraker は使わず、本体が Moonraker 互換 API（WebSocket と HTTP）を出します。ファイルのアップロード・印刷・一時停止・中止、コンソール、printer.cfg の編集、ジョブ履歴、Mainsail の設定の保存が使えます。温度の履歴（グラフ）・Web カメラ・更新管理などの API は空の結果を返します（今の温度は出ます）。HTTP と WebSocket の同時接続は合わせて 13 本までです（ブラウザ 1 つで最大 7 本ほど使います）。
+`http://<IP>/` で Mainsail が開きます。Moonraker は使わず、本体が Moonraker 互換 API（WebSocket と HTTP）を出します。ファイルのアップロード・印刷・一時停止・中止、コンソール、printer.cfg の編集、ジョブ履歴、Mainsail の設定の保存が使えます。Web カメラ・更新管理などの API は空の結果を返します。温度のグラフの履歴は、本家の Moonraker と同じく 1 秒ごとに 1200 個（20 分）まで持ちます。HTTP と WebSocket の同時接続は合わせて 13 本までです（ブラウザ 1 つで最大 7 本ほど使います）。
 
 ### 本家 Klipper との違い
 
@@ -92,10 +92,10 @@ gcode:
 | | ピンの二重使用の確認、共有 `enable_pin`、`[duplicate_pin_override]` | ○ | ○ | 同じエンドストップピンの共有は無い |
 | ペン・出力 | `[output_pin]`、`[pwm_tool]` | ○ | ○ | `hardware_pwm`、`[pwm_tool]` の `maximum_mcu_duration` も |
 | | `[servo]` | ○ | ○ | `SET_SERVO` |
-| | `[fan]` | ○ | ○ | M106/M107。`hardware_pwm`、`enable_pin`、`kick_start_time` など。回転数（`tachometer_pin`）は無い |
+| | `[fan]`、`[heater_fan]` | ○ | ○ | M106/M107。`hardware_pwm`、`enable_pin`、`kick_start_time` など。回転数（`tachometer_pin`）は無い |
 | | `[neopixel]` | ○ | × | |
 | 3D プリンター | 押出機の動き（`[extruder]`、プレッシャーアドバンス） | ○ | △ | E 軸、`SET_PRESSURE_ADVANCE`、`SET_EXTRUDER_ROTATION_DISTANCE`。押出機は1台だけ |
-| | ヒーター、温度 | ○ | △ | `[extruder]` のヒーター、`[heater_bed]`、`[heater_generic]`、`[temperature_sensor]`、`[verify_heater]`（加熱が遅いと停止）、`[thermistor]`、`[adc_temperature]`。PID とウォーターマーク制御、`min_extrude_temp`。センサーは ADC のもの（サーミスタ、AD595 など、PT100/PT1000 のアンプ）だけで、SPI・I2C のもの（MAX31865 など）は無い。`PID_CALIBRATE`、`[heater_fan]`、`[temperature_fan]` はまだ |
+| | ヒーター、温度 | ○ | △ | `[extruder]` のヒーター、`[heater_bed]`、`[heater_generic]`、`[temperature_sensor]`、`[verify_heater]`（加熱が遅いと停止）、`[thermistor]`、`[adc_temperature]`。PID とウォーターマーク制御、`min_extrude_temp`、`PID_CALIBRATE`（結果は printer.cfg に手で書く。`SAVE_CONFIG` と `WRITE_FILE` は無い）。センサーは ADC のもの（サーミスタ、AD595 など、PT100/PT1000 のアンプ）だけで、SPI・I2C のもの（MAX31865 など）は無い。`[temperature_fan]`、`[controller_fan]` はまだ |
 | | `[bed_mesh]`、プローブ、Z の傾き補正 | ○ | × | |
 | G-code・マクロ | 移動・状態の基本の G-code（G0/G1/G4/G28/G90/G91/G92、M114 など） | ○ | ○ | 一覧は下の表 |
 | | `[gcode_macro]`（Jinja2） | ○ | △ | 必要な部分だけ C++ で実装。`{% macro %}`、`{% include %}` は無い |
@@ -111,7 +111,7 @@ gcode:
 | ファイル印刷 | `[virtual_sdcard]`（M20〜M27、`SDCARD_PRINT_FILE`） | ○ | ○ | |
 | | `[pause_resume]`、`[print_stats]`、`CANCEL_PRINT` | ○ | ○ | |
 | | `[idle_timeout]`（待機が続くとモーターを止める） | ○ | ○ | 本家と同じく常に有効（既定 600 秒で `M84`）。`SET_IDLE_TIMEOUT` |
-| Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。温度の履歴・Web カメラ・更新管理は空の結果。HTTP と WebSocket の同時接続は合わせて 13 本まで（超えると一番使われていないものを切る） |
+| Web・画面 | Moonraker の API | △ | ○ | 本家は別のプログラム（Moonraker）。ここは本体が互換 API を出す。Web カメラ・更新管理は空の結果。HTTP と WebSocket の同時接続は合わせて 13 本まで（超えると一番使われていないものを切る） |
 | | `system_stats` | ○ | ○ | 本家の項目に加えて `stepgen_time`（ステップ生成の待ち時間）と、ESP32 では `cpu`（タスクごと・コアごとの実行時間、ステッパーごとのステップ生成時間） |
 | | Mainsail | ○ | ○ | ESP32-S3 のボード |
 | | 本体の画面 | △ | ○ | 本家は `[display]` の LCD か別の KlipperScreen。ここはタッチ画面（CYD、CoreS3、JC3248W535）と AtomS3R の画面、起動画面 |
@@ -121,21 +121,21 @@ gcode:
 
 | 区分 | セクション |
 | --- | --- |
-| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[extruder]`、`[heater_bed]`、`[heater_generic …]`、`[temperature_sensor …]`、`[verify_heater …]`、`[thermistor …]`、`[adc_temperature …]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
-| 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder1]`、`[heater_fan]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
+| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[extruder]`、`[heater_bed]`、`[heater_generic …]`、`[temperature_sensor …]`、`[verify_heater …]`、`[thermistor …]`、`[adc_temperature …]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[heater_fan …]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
+| 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder1]`、`[temperature_fan]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
 | 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[include]`（printer.cfg は 1 ファイルにまとめる）、`[mcu host]`、複数の MCU、`SAVE_CONFIG` |
 
 **G-code コマンド**
 
 | 区分 | コマンド |
 | --- | --- |
-| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`（`[force_move]`）、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
+| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、M221、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`（`[force_move]`）、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
 | 状態 | M114、M119、`GET_POSITION`、`QUERY_ENDSTOPS` |
 | モータ・ペン・ファン | M18、M84、`SET_STEPPER_ENABLE`、`STEPPER_BUZZ`、`FORCE_MOVE`（`[force_move]`）、`SET_PIN`、`SET_SERVO`、M106、M107（`[fan]`）、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
 | マクロ | `[gcode_macro]` の命令、`SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE`、`rename_existing` |
 | メッセージ・状態 | M117、M73、`SET_DISPLAY_TEXT`（`[display_status]`）、M118、`RESPOND`（`[respond]`）、`STATUS`、`HELP`、`ECHO`、M110 |
-| 温度 | M104、M109、M140、M190、M105、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、`TURN_OFF_HEATERS` |
+| 温度 | M104、M109、M140、M190、M105、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、`TURN_OFF_HEATERS`、`PID_CALIBRATE` |
 | 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART` |
 | 何もしない | 本家と同じく、ヒーターやファンが無いときの M104 S0・M140 S0・M107・M106 S0、M105、M21（それ以外の M104・M140・M106 は「Unknown command」と返す） |
 
@@ -155,7 +155,7 @@ gcode:
 - Input Shaper の共振測定（`TEST_RESONANCES`、`SHAPER_CALIBRATE`）。`[input_shaper]` に値を書けば使える
 - TMC の位相オフセットの追跡、StallGuard の連続取得
 - 描画中のプレビュー、日本語表示
-- 3D プリンタの機能の一部（`PID_CALIBRATE`、`[heater_fan]`、ベッドメッシュ、Mainsail の温度グラフの履歴など）。対応の計画は `docs/design.md` の第 14 章
+- 3D プリンタの機能の一部（`SAVE_CONFIG`、`[exclude_object]`、ベッドメッシュなど）。対応の計画は `docs/design.md` の第 14 章
 
 ## 使い方
 

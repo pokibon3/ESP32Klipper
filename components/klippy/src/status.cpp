@@ -213,8 +213,8 @@ Printer::object_names()
         n.push_back("pause_resume");
     if (display_)
         n.push_back("display_status");
-    if (fan_)
-        n.push_back("fan");
+    for (auto &f : fans_)
+        n.push_back(f->name);
     if (extruder_)
         n.push_back("extruder");
     if (heaters_commands_)

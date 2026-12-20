@@ -52,7 +52,7 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg to
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_mzv_error.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/input_shaper.cfg tools/klipper_ref/cases/input_shaper_pulses_error.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/heaters.cfg tools/klipper_ref/cases/heaters.gcode
-for e in range t tneg wait bed sensor; do
+for e in range t tneg wait bed sensor pid pid_target pid_range m221; do
   python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/heaters.cfg tools/klipper_ref/cases/heaters_${e}_error.gcode
 done
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/temperature_sensors.cfg tools/klipper_ref/cases/temperature_sensors.gcode
@@ -63,7 +63,7 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/temperature_sensors
 
 oid は名前に置き換えて比べますが、温度センサーの `query_analog_in` の `clock` は oid の番号で決まる（`oid × 0.01` 秒ずらす）ので、oid の番号も本家と同じでないと一致しません。本家と同じく、ピンと ADC の oid は MCU の設定を作るときに、printer.cfg のセクションの順、最後にツールヘッド（ステッパーの enable ピン、押出機のヒーター）の順で割り当てます。
 
-バッチモードでは温度の報告が来ないので、ヒーターの制御（PWM）と `verify_heater` は比べられません。これは `build/host/heater_test`（シミュレーションの MCU。ADC は約 25℃）で試します。
+バッチモードでは温度の報告が来ないので、ヒーターの制御（PWM）と `verify_heater` は比べられません。これは `build/host/heater_test`（シミュレーションの MCU。ADC は約 25℃、`sim_heater` でヒーターにつながると温まる）で試します。
 
 **注意**：本家はバッチモードでも一部のタイマー（先読みの準備など）を実時間で動かすので、パソコンが忙しいと、まれに本家の側の出力が変わり、比較が一致しないことがあります（2026-12-19 に四角形で 20 回に 1 回ほど。ESP32Klipper の側は 20 回とも同じだった）。一致しないときは、もう一度走らせて確かめます。
 

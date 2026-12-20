@@ -73,13 +73,14 @@ Printer::status_object(const std::string &name)
             d.dict->set("value", JValue::number(s->pin->last_value));
             return d;
         }
-    if (name == "fan" && fan_) {
-        // Fan.get_status() (no tachometer: rpm None)
-        JValue d = JValue::make_dict();
-        d.dict->set("speed", JValue::number(fan_->last_req_value));
-        d.dict->set("rpm", JValue::none());
-        return d;
-    }
+    for (auto &f : fans_)
+        if (name == f->name) {
+            // Fan.get_status() (no tachometer: rpm None)
+            JValue d = JValue::make_dict();
+            d.dict->set("speed", JValue::number(f->last_req_value));
+            d.dict->set("rpm", JValue::none());
+            return d;
+        }
     for (auto &op : output_pins_) {
         if (name == "pwm_tool " + op->name || name == "output_pin " + op->name) {
             JValue d = JValue::make_dict();
@@ -349,6 +350,10 @@ Printer::load_config(const std::string &text, std::string *err,
             if (!load_heater_section(name, err))
                 return false;
             handled.insert(name);
+        } else if (name.compare(0, 11, "heater_fan ") == 0) {
+            if (!load_heater_fan(name, err))
+                return false;
+            handled.insert(name);
         } else if (name.compare(0, 19, "temperature_sensor ") == 0) {
             if (!load_temperature_sensor(name, err))
                 return false;
@@ -365,6 +370,9 @@ Printer::load_config(const std::string &text, std::string *err,
         return false;
     if (extruder_ && extruder_->stepper)
         register_enable_pin_config(*extruder_->stepper);
+    if (!heater_fans_lookup(err))
+        return false;
+    register_pid_calibrate();
     for (const auto &name : config_.sections()) {
         // [verify_heater <name>]: read by setup_heater()
         if (name.compare(0, 14, "verify_heater ") == 0) {

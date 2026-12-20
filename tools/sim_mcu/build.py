@@ -130,7 +130,7 @@ def main():
     run([args.cc] + cflags + ["-c", ctr_c, "-o", obj])
     objs.append(obj)
     exe = os.path.join(out, "sim_mcu")
-    run([args.cc] + objs + ["-o", exe] + ([] if sys.platform == "darwin"
+    run([args.cc] + objs + ["-o", exe, "-lm"] + ([] if sys.platform == "darwin"
                                          else ["-lutil"]))
     print("built %s" % exe)
 

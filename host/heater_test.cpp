@@ -1,9 +1,11 @@
-// Heaters (heaters.py, verify_heater.py) on the simulated MCU, whose ADC
-// reads about 25 C on every sensor: the temperatures reported by M105, the
-// heater output switched on by M104/M140, the extrude check
-// (min_extrude_temp), TEMPERATURE_WAIT, and the thermal runaway check
-// shutting the printer down when the hotend does not heat (verify_heater:
-// after check_gain_time, 20 s), with the heaters off.
+// Heaters (heaters.py, verify_heater.py, pid_calibrate.py, heater_fan.py)
+// on the simulated MCU, whose ADC reads about 25 C, and the hotend warms
+// with its heater (sim_heater): the temperatures reported by M105, the
+// heater outputs switched on by M104/M140, the extrude check
+// (min_extrude_temp), the heater fan, M109 and the PID holding 200 C,
+// PID_CALIBRATE, and the thermal runaway check shutting the printer down
+// when the hotend does not heat (verify_heater: after check_gain_time,
+// 20 s), with the heaters off.
 //
 //   heater_test [heaters.cfg] [port]
 //
@@ -19,6 +21,7 @@
 #include "chelper_api.h"
 #include "klippy/printer.hpp"
 #include "klippy_lite/platform.hpp"
+#include "moonraker/moonraker.hpp"
 
 namespace kl {
 uint64_t now_us() { return (uint64_t)(get_monotonic() * 1e6); }
@@ -60,6 +63,7 @@ number(kl::Printer &p, const std::string &obj, const std::string &key)
 int
 main(int argc, char **argv)
 {
+    setvbuf(stdout, nullptr, _IOLBF, 0);
     std::string cfgpath = argc > 1 ? argv[1]
                                    : "tools/klipper_ref/cases/heaters.cfg";
     std::string port = argc > 2 ? argv[2] : "sim:build/sim_mcu/sim_mcu";
@@ -75,12 +79,21 @@ main(int argc, char **argv)
     // sensor moves from gpio24 to gpio28 (stepper_z's dir to gpio9)
     replace(&cfg, "dir_pin: gpio28", "dir_pin: gpio9");
     replace(&cfg, "sensor_pin: gpio24", "sensor_pin: gpio28");
+    // The simulated hotend's thermistor (sim_heater) is a "Generic 3950"
+    replace(&cfg, "sensor_type: EPCOS 100K B57560G104F",
+            "sensor_type: Generic 3950");
+    // PID parameters for the simulated hotend (from its PID_CALIBRATE)
+    replace(&cfg, "pid_Kp: 21.527\npid_Ki: 1.063\npid_Kd: 108.982",
+            "pid_Kp: 14.6\npid_Ki: 4.9\npid_Kd: 10.9");
     kl::Printer p;
     std::string err;
     if (!p.load_config(cfg, &err) || !p.connect(port, 250000, &err)) {
         printf("setup failed: %s\n", err.c_str());
         return 1;
     }
+    // Moonraker's temperature store (data_store.py), ticked by wait()
+    auto fs = std::make_shared<kl::PosixFileSystem>("build/host");
+    kl::Moonraker mr(p, fs, fs, kl::Moonraker::Options());
     std::vector<std::string> responses;
     p.gcode().set_responder([&](const std::string &m) {
         responses.push_back(m);
@@ -93,10 +106,16 @@ main(int argc, char **argv)
             printf("'%s': %s\n", script.c_str(), e2.c_str());
         return ok;
     };
+    double last_tick = 0.;
     auto wait = [&](double seconds) {
         double t0 = p.monotonic();
-        while (p.monotonic() - t0 < seconds)
+        while (p.monotonic() - t0 < seconds) {
             p.poll();
+            if (p.monotonic() - last_tick > .2) {
+                last_tick = p.monotonic();
+                mr.tick();
+            }
+        }
     };
     auto pin = [&](int n) {
         kl::MsgParams sp;
@@ -138,6 +157,15 @@ main(int argc, char **argv)
           "can_extrude false");
 
     // Heat: PID at full power on the hotend, watermark on the bed
+    auto mcu_cmd = [&](const std::string &c) {
+        std::string e2;
+        p.mcu().serial().send(c, &e2);
+    };
+    // The hotend warms: 20 C/s at full power, losing 8%/s of the
+    // difference to 25 C (275 C at most), sensor lag 1 s
+    mcu_cmd("sim_heater adc_pin=27 heater_pin=23 rate=20000 loss=80000"
+            " tau=1000");
+    check(pin(17) == 0, "heater_fan off while cold");
     double t_heat = p.monotonic();
     run("M104 S200");
     run("M140 S60");
@@ -150,13 +178,104 @@ main(int argc, char **argv)
     double cp = number(p, "heater_generic chamber_heater", "power");
     check(cp > 0. && cp <= 0.8, "chamber heater power within max_power ("
                                     + std::to_string(cp) + ")");
-    // (off again: it would trip verify_heater as well)
+    wait(1.);
+    check(pin(17) == 1, "heater_fan on with a target");
+    // (the bed and the chamber do not warm: off again before verify_heater
+    // stops them)
+    run("M140 S0");
     run("SET_HEATER_TEMPERATURE HEATER=chamber_heater TARGET=0");
-    check(run("TEMPERATURE_WAIT SENSOR=extruder MAXIMUM=100"),
+    check(run("TEMPERATURE_WAIT SENSOR=heater_bed MAXIMUM=100"),
           "TEMPERATURE_WAIT already in range");
 
-    // verify_heater: not heating -> shutdown after check_gain_time (20 s)
-    // plus max_error (120) of accumulated error
+    // M109: waits until the PID settles at the target
+    responses.clear();
+    check(run("M109 S200"), "M109 S200");
+    double t_reached = p.monotonic() - t_heat;
+    t_ext = number(p, "extruder", "temperature");
+    check(std::fabs(t_ext - 200.) < 2., "at 200 C after M109 ("
+                                            + std::to_string(t_ext) + ", "
+                                            + std::to_string(t_reached)
+                                            + " s)");
+    check(responses.size() >= 5, "M109 reports the temperature each second ("
+                                     + std::to_string(responses.size())
+                                     + ")");
+    double tmin = 1e9, tmax = -1e9;
+    for (int i = 0; i < 20; i++) {
+        wait(.5);
+        double t = number(p, "extruder", "temperature");
+        tmin = std::min(tmin, t);
+        tmax = std::max(tmax, t);
+    }
+    check(tmin > 197. && tmax < 203., "holds 200 C for 10 s ("
+                                          + std::to_string(tmin) + ".."
+                                          + std::to_string(tmax) + ")");
+    // server.temperature_store: a sample a second of each sensor
+    std::string body;
+    mr.http_api("/server/temperature_store", kl::JValue::make_dict(), &body);
+    kl::JValue tsv;
+    std::string jerr;
+    bool parsed = kl::JTemplate::eval_expression(body, &tsv, &jerr);
+    const kl::JValue *res = parsed && tsv.dict ? tsv.dict->find("result")
+                                               : nullptr;
+    auto series = [&](const std::string &sensor, const std::string &f) {
+        const kl::JValue *sv = res && res->dict ? res->dict->find(sensor)
+                                                : nullptr;
+        const kl::JValue *a = sv && sv->dict ? sv->dict->find(f) : nullptr;
+        return a && a->list ? a->list.get() : nullptr;
+    };
+    auto *temps = series("extruder", "temperatures");
+    auto *targets = series("extruder", "targets");
+    check(temps && temps->size() >= 8 && targets
+              && targets->size() == temps->size()
+              && series("extruder", "powers"),
+          "temperature_store: extruder temperatures, targets, powers ("
+              + std::to_string(temps ? temps->size() : 0) + ")");
+    auto num = [](const kl::JValue &v) {
+        return v.t == kl::JValue::T::Int ? (double)v.i : v.f;
+    };
+    check(temps && !temps->empty()
+              && std::fabs(num(temps->back()) - 200.) < 3.
+              && num(targets->back()) == 200.,
+          "temperature_store: last sample at 200 C");
+    check(series("temperature_sensor chamber", "temperatures")
+              && !series("temperature_sensor chamber", "targets")
+              && series("heater_generic chamber_heater", "temperatures")
+              && series("heater_bed", "temperatures"),
+          "temperature_store: every sensor, with its own fields");
+    check(number(p, "heater_fan hotend_fan", "speed") == 1.,
+          "heater_fan status speed 1");
+
+    double pw = number(p, "extruder", "power");
+    check(pw > 0.05 && pw < 0.95, "PID power between ("
+                                      + std::to_string(pw) + ")");
+    check(run("G1 E1 F300"), "hot extrude allowed");
+
+    // PID_CALIBRATE: oscillates around 180 C, reports the parameters
+    responses.clear();
+    double t_cal = p.monotonic();
+    check(run("PID_CALIBRATE HEATER=extruder TARGET=180"), "PID_CALIBRATE");
+    double kp = 0., ki = 0., kd = 0.;
+    for (auto &r : responses)
+        if (sscanf(r.c_str(), "// PID parameters: pid_Kp=%lf pid_Ki=%lf"
+                   " pid_Kd=%lf", &kp, &ki, &kd) == 3
+            || sscanf(r.c_str(), "PID parameters: pid_Kp=%lf pid_Ki=%lf"
+                      " pid_Kd=%lf", &kp, &ki, &kd) == 3)
+            break;
+    printf("  PID_CALIBRATE: %.1f s, Kp=%.3f Ki=%.3f Kd=%.3f\n",
+           p.monotonic() - t_cal, kp, ki, kd);
+    check(kp > 1. && ki > 0. && kd > 0., "PID parameters reported");
+    check(std::fabs(kp / 14.6 - 1.) < .3 && std::fabs(ki / 4.9 - 1.) < .3
+              && std::fabs(kd / 10.9 - 1.) < .3,
+          "PID parameters close to the configured ones (within 30%)");
+    check(number(p, "extruder", "target") == 0., "target 0 after PID_CALIBRATE");
+
+    // verify_heater: the heater stops heating (rate 0) -> shutdown after
+    // check_gain_time (20 s) plus max_error (120) of accumulated error
+    mcu_cmd("sim_heater adc_pin=27 heater_pin=23 rate=0 loss=80000"
+            " tau=1000");
+    wait(3.);
+    t_heat = p.monotonic();
+    run("M104 S200");
     while (p.monotonic() - t_heat < 30. && p.klippy_state() == "ready")
         p.poll();
     double dt = p.monotonic() - t_heat;

@@ -8,7 +8,7 @@
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
 - SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
-- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーターと温度センサーまで済んだ（2026-12-20）。次は `PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴
+- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーター、温度センサー、`PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴まで済んだ（2026-12-20）。次は SKR Pico での机上の試験
 
 ## ソースの構成
 
@@ -482,10 +482,31 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 
 本家との比較：`tools/klipper_ref/cases/heaters.cfg`（`extruder.cfg` にウォーターマークのベッド、自作サーミスタの `[heater_generic]`、`[temperature_sensor]`、`[verify_heater]` を足したもの）で `heaters.gcode`（M104/M109/M140/M190/M105、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、移動と押し出し、`TURN_OFF_HEATERS`）とエラー 6 つが一致する。`temperature_sensors.cfg`・`temperature_sensors2.cfg`（本家の `test/klippy/temperature.cfg` を元に、使えるセンサーの種類 19 個すべて）で、範囲の確認の ADC の値（`query_analog_in` の `min_value`・`max_value`）も一致する。今までの 34 ケースも、`--ignore-pins` なしですべて一致する。
 
-バッチ実行では温度の報告が来ないので、制御は `heater_test`（仮想 MCU、ADC は約 25℃ の固定値）で試す：3 つのセンサーが約 25℃、M105、冷えているときの押し出しの禁止、M104/M140 でヒーターのピンが入る、`max_power` の上限、`TEMPERATURE_WAIT`、温度が上がらないので約 21 秒後（`check_gain_time` 20 秒 + `max_error`）に `verify_heater` が止め、ヒーターのピンが切れる。
+バッチ実行では温度の報告が来ないので、制御は `heater_test`（仮想 MCU）で試す。下の「PID の較正、ヒーターのファン、M221、温度の履歴」を参照。
 
 ```sh
 ninja -C build/host heater_test && ./build/host/heater_test
 ```
 
 容量：AtomS3R のアプリ領域の空きは 12% から 9%、CYD は 24% から 20%。
+
+## PID の較正、ヒーターのファン、M221、温度の履歴（P1、2026-12-20）
+
+- **`PID_CALIBRATE`**（`pid_calibrate.py`）：本家と同じく、目標温度の前後でヒーターを全開と 0 に切り替え（`TUNE_PID_DELTA` 2.5℃）、温度の山と谷を 12 個取って、振れ幅と周期から PID の値を出す（Astrom-Hagglund、Ziegler-Nichols）。結果は「`[extruder]` に書いて再起動して」と返す（本家は `SAVE_CONFIG` で保存するが、ここにはまだ無い）。`WRITE_FILE=1`（`/tmp/heattest.txt` に記録を書く）は無視する
+- **`[heater_fan]`**（`heater_fan.py`）：`[fan]` の部分（`fan.py` の `Fan`）をファンごとの構造にして、複数持てるようにした。ヒーター（既定は `extruder`）に目標温度があるか、温度が `heater_temp`（既定 50℃）を超えていると `fan_speed` で回す。1 秒ごとに見る。停止したときの速さの既定は 1（全開）
+- **M221**（`gcode_move.py`）：押し出し量の倍率。E の位置の基準をずらして、今の位置はそのまま
+- **温度の履歴**（Moonraker の `data_store.py`）：`server.temperature_store` は空を返していた。`heaters` の `available_sensors` のセンサーごとに、`temperature`・`target`・`power`・`speed` のうちあるものを 1 秒に 1 回、1200 個まで持つ（`Moonraker::Options::temperature_store_size`）。値はセンサーとフィールドごとに 4.8KB の輪のバッファ（ESP32 では 4KB を超える確保は PSRAM に入る）
+- G-code の数値の範囲のエラー（`must be above 0.0` など）の数を、本家と同じく Python の小数の書き方にした（前は `0`）
+
+**仮想 MCU のヒーター**：`tools/sim_mcu` に `sim_heater adc_pin= heater_pin= rate= loss= tau=` を足した。ヒーターのピンが入っている割合で温まるブロック（`rate`：全開で m℃/秒、`loss`：25℃ との差の ppm/秒）と、それに `tau` ms 遅れて追うサーミスタ（100K、beta 3950、プルアップ 4.7K。Klipper の `Generic 3950`）。ADC の読みに 1LSB ほどの雑音を足す（雑音が無いと 200℃ あたりで 1 段 0.5℃ の刻みがそのまま出て、M109 の「落ち着いた」判定（0.1℃/秒）がいつまでも通らない。実物の ADC は雑音のおかげで 8 回の平均が刻みより細かくなる）。`sim_get_heater adc_pin=` で温度を返す。
+
+`heater_test`（約 2 分）：
+1. 25℃ のまま：温度、M105、押し出しの禁止
+2. ホットエンドを 20℃/秒、損失 8%/秒、遅れ 1 秒で温める：M104/M140 でピンが入る、`max_power`、ヒーターのファンが回る、M109 S200 が約 23 秒で終わり、その後 10 秒は 200±0.5℃ に収まる、温まると押し出せる、`server.temperature_store` に各センサーの記録
+3. `PID_CALIBRATE TARGET=180` が約 37 秒で終わり、試験の設定の値（このモデルで較正した値）と 3% ほどの差の値を返す
+4. ヒーターが温まらなくなる（`rate=0`）と、約 21 秒後に `verify_heater` が止める
+
+本家との比較：`heaters.cfg` に `[heater_fan]` を足し、`heaters.gcode` に M221 を、エラーに `PID_CALIBRATE`（バッチモードでは温度が来ないので本家と同じく「pid_calibrate interrupted」）、`TARGET` なし、範囲外、`M221 S0` を足した。47 ケースすべて一致する。
+
+容量：AtomS3R のアプリ領域の空きは 9%、CYD は 19%。
+

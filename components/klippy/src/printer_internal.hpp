@@ -106,6 +106,12 @@ struct Printer::Fan {
     Printer::OutputPin *enable = nullptr;
     double max_power = 1., kick_start_time = 0.1, off_below = 0.;
     double last_fan_value = 0., last_req_value = 0.;
+    // heater_fan.py PrinterHeaterFan
+    bool heater_fan = false;
+    std::vector<std::string> heater_names;
+    std::vector<Printer::Heater *> heaters;
+    double heater_temp = 50., fan_speed = 1., last_speed = 0.;
+    TimerList::Handle timer;
 };
 
 struct Printer::Macro {
@@ -207,6 +213,21 @@ struct Printer::AdcSensor {
 
 // heaters.py Heater (+ ControlBangBang / ControlPID, verify_heater.py
 // HeaterCheck).  Fields under lock are used by the serial thread too.
+// pid_calibrate.py ControlAutoTune: bang-bang around the target, the
+// oscillation's peaks give the PID parameters (Astrom-Hagglund, then
+// Ziegler-Nichols)
+struct PidAutoTune {
+    double heater_max_power = 1., calibrate_temp = 0.;
+    bool heating = false;
+    double peak = 0., peak_time = 0.;
+    std::vector<std::pair<double, double>> peaks; // (time, temperature)
+    double last_pwm = 0.;
+    bool busy() const { return heating || peaks.size() < 12; }
+    void check_peaks();
+    void calc_pid(size_t pos, double *Kp, double *Ki, double *Kd) const;
+    void calc_final_pid(double *Kp, double *Ki, double *Kd) const;
+};
+
 struct Printer::Heater {
     std::string name, short_name; // "extruder" / "heater_generic x", "x"
     std::string gcode_id;         // "T0", "B" ("" = not in M105)
@@ -246,6 +267,7 @@ struct Printer::Heater {
     TimerList::Handle check_timer;
 
     // Called with lock held
+    PidAutoTune *autotune = nullptr; // PID_CALIBRATE running (lock)
     void temperature_update(Printer &p, double read_time, double temp);
     void set_pwm(Printer &p, double read_time, double value);
     bool check_busy() const; // control.check_busy() (lock held)

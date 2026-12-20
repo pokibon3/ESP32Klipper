@@ -32,7 +32,8 @@ struct gpio_pwm gpio_pwm_setup(uint8_t pin, uint32_t cycle_time,
 void gpio_pwm_write(struct gpio_pwm g, uint32_t val);
 
 // ADC on gpio26..gpio29, as on the RP2040: a fixed reading (a 100K
-// thermistor with a 4.7K pullup at about 25 C)
+// thermistor with a 4.7K pullup at about 25 C), or a simulated heater's
+// thermistor (sim_heater, gpio.c)
 struct gpio_adc {
     uint8_t pin;
 };

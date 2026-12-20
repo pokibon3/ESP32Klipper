@@ -449,7 +449,30 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
                || method == "machine.shutdown") {
         fail(ERR_BAD, "Not supported on this host");
     } else if (method == "server.temperature_store") {
-        ok(JValue::make_dict());
+        // data_store.py _handle_temp_store_request(): {sensor: {
+        // "temperatures": [...], "targets": [...], "powers": [...]}}
+        // (no temperature monitors here)
+        JValue out = JValue::make_dict();
+        {
+            std::lock_guard<std::mutex> g(lock_);
+            for (const auto &ts : temp_store_) {
+                JValue d = JValue::make_dict();
+                const TempSeries &t = ts.second;
+                for (size_t i = 0; i < t.fields.size(); i++) {
+                    JList l;
+                    l.reserve(t.count);
+                    size_t n = t.data[i].size();
+                    for (size_t k = 0; k < t.count; k++) {
+                        float v = t.data[i][(t.head + n - t.count + k) % n];
+                        l.push_back(jnum(std::round(v * 100.) / 100.));
+                    }
+                    d.dict->set(t.fields[i] + "s",
+                                JValue::make_list(std::move(l)));
+                }
+                out.dict->set(ts.first, d);
+            }
+        }
+        ok(out);
     } else if (method == "server.gcode_store") {
         JList l;
         {
@@ -909,7 +932,7 @@ Moonraker::tick()
     }
     want["print_stats"];
     want["webhooks"];
-    std::map<std::string, JValue> status;
+    std::map<std::string, JValue> status, temps;
     double eventtime = 0.;
     bool done = p_.run_on_klippy([&] {
         eventtime = p_.monotonic();
@@ -920,9 +943,23 @@ Moonraker::tick()
                 continue;
             status[w.first] = p_.get_status(w.first);
         }
+        // data_store.py: the heaters' available_sensors once a second
+        if (eventtime - last_temp_sample_ >= 1. && known.count("heaters")
+            && p_.klippy_state() == "ready") {
+            last_temp_sample_ = eventtime;
+            JValue h = p_.get_status("heaters");
+            const JValue *as = h.dict ? h.dict->find("available_sensors")
+                                      : nullptr;
+            if (as && as->list)
+                for (const auto &n : *as->list)
+                    if (known.count(n.s))
+                        temps[n.s] = p_.get_status(n.s);
+        }
     }, 1.0);
     if (!done)
         return;
+    if (!temps.empty())
+        store_temperatures(temps);
 
     // Klippy state and job history
     std::string kstate = jget_str(status["webhooks"], "state");
@@ -1127,6 +1164,41 @@ Moonraker::db_flush()
         if (w && w->write(text.data(), text.size()))
             w->close();
     }, 30.);
+}
+
+void
+Moonraker::store_temperatures(const std::map<std::string, JValue> &st)
+{
+    // data_store.py _update_temperature_store(): one sample a second of
+    // the fields the sensor reports
+    static const char *const kFields[] = {"temperature", "target", "power",
+                                          "speed"};
+    std::lock_guard<std::mutex> g(lock_);
+    for (const auto &s : st) {
+        if (!s.second.dict)
+            continue;
+        TempSeries &ts = temp_store_[s.first];
+        if (ts.fields.empty())
+            for (const char *f : kFields)
+                if (s.second.dict->find(f)) {
+                    ts.fields.push_back(f);
+                    ts.data.emplace_back(
+                        std::max<size_t>(opt_.temperature_store_size, 1));
+                }
+        for (size_t i = 0; i < ts.fields.size(); i++) {
+            const JValue *v = s.second.dict->find(ts.fields[i]);
+            double x = 0.;
+            if (v && v->t == JValue::T::Float)
+                x = v->f;
+            else if (v && v->t == JValue::T::Int)
+                x = (double)v->i;
+            ts.data[i][ts.head] = (float)x;
+        }
+        if (!ts.data.empty()) {
+            ts.head = (ts.head + 1) % ts.data[0].size();
+            ts.count = std::min(ts.count + 1, ts.data[0].size());
+        }
+    }
 }
 
 } // namespace kl

@@ -361,6 +361,8 @@ private:
     bool heater_set_temp(Heater &h, double degrees, std::string *err);
     bool set_temperature(Heater &h, double temp, bool wait, std::string *err);
     double heater_check_event(Heater &h, double eventtime);
+    void register_pid_calibrate();
+    bool cmd_pid_calibrate(Heater &h, GCodeCommand &g, std::string *err);
     bool cmd_temperature_wait(Heater *h, TempSensor *t, GCodeCommand &g,
                               std::string *err);
     double heaters_stats(double eventtime);
@@ -371,7 +373,12 @@ private:
                      const std::string &only = "");
     // fan.py (fan.cpp)
     bool load_fan(std::set<std::string> *handled, std::string *err);
-    int fan_apply_speed(double print_time, double value,
+    Fan *setup_fan(ConfigSection sec, double default_shutdown_speed,
+                   std::string *err);
+    bool load_heater_fan(const std::string &name, std::string *err);
+    bool heater_fans_lookup(std::string *err);
+    void heater_fans_ready();
+    int fan_apply_speed(Fan &f, double print_time, double value,
                         double *next_min_time); // an OutputPin::Action
     void fan_request_restart(double print_time);
     bool load_input_shaper(ConfigSection sec, std::string *err);
@@ -474,7 +481,8 @@ private:
     std::vector<std::unique_ptr<OutputPin>> output_pins_;
     // Pins of [fan] (not [output_pin]: no SET_PIN, no status object)
     std::vector<std::unique_ptr<OutputPin>> fan_pins_;
-    std::unique_ptr<Fan> fan_;
+    std::vector<std::unique_ptr<Fan>> fans_;
+    Fan *fan_ = nullptr; // [fan]
     std::vector<std::unique_ptr<Servo>> servos_;
     std::unique_ptr<Extruder> extruder_;
     // heaters.py PrinterHeaters

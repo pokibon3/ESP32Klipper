@@ -8,6 +8,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
 #include <stdio.h> // fprintf
+#include <math.h> // exp
 #include <stdlib.h> // getenv
 #include "compiler.h" // container_of
 #include "board/irq.h" // irq_disable
@@ -43,6 +44,7 @@ static struct step_watch {
 } watches[NUM_WATCH];
 
 static void trace_pin(uint8_t pin, uint8_t level, uint16_t kind);
+static void heater_pin_changed(uint8_t pin, uint8_t level);
 
 static void
 check_watches(uint8_t step_pin)
@@ -110,6 +112,7 @@ set_level(struct sim_pin *p, uint8_t val)
     if (p->level != val) {
         p->edges++;
         p->level = val;
+        heater_pin_changed(p - pins, val);
         check_watches(p - pins);
         if (p->is_output)
             trace_pin(p - pins, val, 0);
@@ -196,11 +199,128 @@ gpio_adc_sample(struct gpio_adc g)
     return 0; // ready now
 }
 
+// Test hook (sim_heater): a heater on an output pin warms a block, and
+// the thermistor on an ADC pin follows the block with a lag:
+//   block' = rate * duty - loss * (block - 25)
+//   sensor' = (block - sensor) / tau
+// The thermistor is a 100K beta 3950 with a 4.7K pullup (Klipper's
+// "Generic 3950").  Other ADC pins read about 25 C.
+#define NUM_HEATERS 4
+static struct sim_heater {
+    uint8_t active, adc_pin, heater_pin;
+    double rate, loss, tau, block, sensor;
+    uint32_t last_update, on_since, on_ticks;
+} heaters[NUM_HEATERS];
+
+static struct sim_heater *
+heater_of_pin(uint8_t pin, int adc)
+{
+    for (int i = 0; i < NUM_HEATERS; i++)
+        if (heaters[i].active
+            && (adc ? heaters[i].adc_pin : heaters[i].heater_pin) == pin)
+            return &heaters[i];
+    return NULL;
+}
+
+// The heater pin changes (from set_level): count its on time
+static void
+heater_pin_changed(uint8_t pin, uint8_t level)
+{
+    struct sim_heater *h = heater_of_pin(pin, 0);
+    if (!h)
+        return;
+    uint32_t now = timer_read_time();
+    if (level)
+        h->on_since = now;
+    else
+        h->on_ticks += now - h->on_since;
+}
+
+static void
+heater_update(struct sim_heater *h)
+{
+    uint32_t now = timer_read_time();
+    uint32_t ticks = now - h->last_update;
+    if (ticks < CONFIG_CLOCK_FREQ / 1000)
+        return;
+    if (pins[h->heater_pin].level) {
+        h->on_ticks += now - h->on_since;
+        h->on_since = now;
+    }
+    double dt = (double)ticks / CONFIG_CLOCK_FREQ;
+    double duty = (double)h->on_ticks / ticks;
+    if (duty > 1.)
+        duty = 1.;
+    h->on_ticks = 0;
+    h->last_update = now;
+    int steps = (int)(dt / .005) + 1;
+    double sdt = dt / steps;
+    for (int i = 0; i < steps; i++) {
+        h->block += (h->rate * duty - h->loss * (h->block - 25.)) * sdt;
+        h->sensor += (h->block - h->sensor) * sdt / h->tau;
+    }
+}
+
 uint16_t
 gpio_adc_read(struct gpio_adc g)
 {
-    return SIM_ADC_VALUE;
+    struct sim_heater *h = heater_of_pin(g.pin, 1);
+    if (!h)
+        return SIM_ADC_VALUE;
+    heater_update(h);
+    double t = h->sensor + 273.15;
+    double r = 100000. * exp(3950. * (1. / t - 1. / 298.15));
+    // About 1 LSB of noise, as a real ADC has: the average of the 8
+    // samples of a report then resolves less than one step
+    static uint32_t seed = 12345;
+    seed = seed * 1103515245 + 12345;
+    double noise = ((seed >> 16) & 0x7fff) / 32768. * 2. - 1.;
+    double v = SIM_ADC_MAX * r / (r + 4700.) + noise + .5;
+    if (v < 0.)
+        v = 0.;
+    if (v > SIM_ADC_MAX)
+        v = SIM_ADC_MAX;
+    return (uint16_t)v;
 }
+
+void
+command_sim_heater(uint32_t *args)
+{
+    struct sim_heater *h = heater_of_pin(args[0], 1);
+    for (int i = 0; !h && i < NUM_HEATERS; i++)
+        if (!heaters[i].active)
+            h = &heaters[i];
+    if (!h)
+        shutdown("Too many simulated heaters");
+    h->active = 1;
+    h->adc_pin = args[0];
+    h->heater_pin = args[1];
+    h->rate = args[2] * .001;   // C/s at full power
+    h->loss = args[3] * 1e-6;   // 1/s
+    h->tau = args[4] * .001;    // s
+    if (h->tau < .001)
+        h->tau = .001;
+    h->block = h->sensor = 25.;
+    h->last_update = h->on_since = timer_read_time();
+    h->on_ticks = 0;
+}
+DECL_COMMAND_FLAGS(command_sim_heater, HF_IN_SHUTDOWN,
+                   "sim_heater adc_pin=%c heater_pin=%c rate=%u loss=%u"
+                   " tau=%u");
+
+// Test hook: the simulated temperatures (in 1/1000 C)
+void
+command_sim_get_heater(uint32_t *args)
+{
+    struct sim_heater *h = heater_of_pin(args[0], 1);
+    if (!h)
+        shutdown("No simulated heater");
+    heater_update(h);
+    sendf("sim_heater_state adc_pin=%c block=%i sensor=%i", args[0],
+          (int32_t)(h->block * 1000.), (int32_t)(h->sensor * 1000.));
+}
+DECL_COMMAND_FLAGS(command_sim_get_heater, HF_IN_SHUTDOWN,
+                   "sim_get_heater adc_pin=%c");
 
 void
 gpio_adc_cancel_sample(struct gpio_adc g)

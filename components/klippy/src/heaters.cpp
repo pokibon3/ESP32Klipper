@@ -33,6 +33,7 @@ constexpr double QUELL_STALE_TIME = 7.0;
 constexpr double MIN_PWM_CHANGE_RATIO = 0.05;
 constexpr double PID_SETTLE_DELTA = 1.;
 constexpr double PID_SETTLE_SLOPE = .1;
+constexpr double TUNE_PID_DELTA = 2.5;
 
 const char *const HINT_THERMAL =
     "\nSee the 'verify_heater' section in docs/Config_Reference.md\n"
@@ -87,7 +88,43 @@ Printer::Heater::temperature_update(Printer &p, double read_time,
     double time_diff = read_time - last_temp_time;
     last_temp = temp;
     last_temp_time = read_time;
-    if (pid) {
+    if (autotune) {
+        // ControlAutoTune.temperature_update()
+        PidAutoTune &at = *autotune;
+        auto alter_target = [this](double t) {
+            // Heater.alter_target()
+            if (t)
+                t = std::max(min_temp, std::min(max_temp, t));
+            target_temp = t;
+        };
+        // Check if the temperature has crossed the target and
+        // enable/disable the heater if so.
+        if (at.heating && temp >= target_temp) {
+            at.heating = false;
+            at.check_peaks();
+            alter_target(at.calibrate_temp - TUNE_PID_DELTA);
+        } else if (!at.heating && temp <= target_temp) {
+            at.heating = true;
+            at.check_peaks();
+            alter_target(at.calibrate_temp);
+        }
+        // Check if this temperature is a peak and record it if so
+        if (at.heating) {
+            at.last_pwm = at.heater_max_power;
+            set_pwm(p, read_time, at.heater_max_power);
+            if (temp < at.peak) {
+                at.peak = temp;
+                at.peak_time = read_time;
+            }
+        } else {
+            at.last_pwm = 0.;
+            set_pwm(p, read_time, 0.);
+            if (temp > at.peak) {
+                at.peak = temp;
+                at.peak_time = read_time;
+            }
+        }
+    } else if (pid) {
         // ControlPID.temperature_update()
         double tdiff = read_time - prev_temp_time;
         // Calculate change of temperature
@@ -129,6 +166,8 @@ Printer::Heater::temperature_update(Printer &p, double read_time,
 bool
 Printer::Heater::check_busy() const
 {
+    if (autotune)
+        return autotune->busy();
     if (pid) {
         double temp_diff = target_temp - smoothed_temp;
         return std::fabs(temp_diff) > PID_SETTLE_DELTA
@@ -538,6 +577,7 @@ Printer::heaters_connect()
 {
     if (heaters_.empty())
         return;
+    heater_fans_ready();
     for (auto &h : heaters_) {
         if (!h->cq)
             h->cq = mcu_.serial().alloc_command_queue();
@@ -654,6 +694,102 @@ Printer::heater_status(Heater &h)
     d.dict->set("target", JValue::number(target));
     d.dict->set("power", JValue::number(pwm));
     return d;
+}
+
+/****************************************************************
+ * PID_CALIBRATE (pid_calibrate.py)
+ ****************************************************************/
+
+void
+PidAutoTune::check_peaks()
+{
+    peaks.emplace_back(peak_time, peak);
+    peak = heating ? 9999999. : -9999999.;
+}
+
+void
+PidAutoTune::calc_pid(size_t pos, double *Kp, double *Ki, double *Kd) const
+{
+    double temp_diff = peaks[pos].second - peaks[pos - 1].second;
+    double time_diff = peaks[pos].first - peaks[pos - 2].first;
+    // Use Astrom-Hagglund method to estimate Ku and Tu
+    double amplitude = .5 * std::fabs(temp_diff);
+    double power_amplitude = .5 * heater_max_power;
+    double Ku = 4. * power_amplitude / (M_PI * amplitude);
+    double Tu = time_diff;
+    // Use Ziegler-Nichols method to generate PID parameters
+    double Ti = 0.5 * Tu;
+    double Td = 0.125 * Tu;
+    *Kp = 0.6 * Ku * PID_PARAM_BASE;
+    *Ki = *Kp / Ti;
+    *Kd = *Kp * Td;
+}
+
+void
+PidAutoTune::calc_final_pid(double *Kp, double *Ki, double *Kd) const
+{
+    std::vector<std::pair<double, size_t>> cycle_times;
+    for (size_t pos = 4; pos < peaks.size(); pos++)
+        cycle_times.emplace_back(peaks[pos].first - peaks[pos - 2].first, pos);
+    std::sort(cycle_times.begin(), cycle_times.end());
+    calc_pid(cycle_times[cycle_times.size() / 2].second, Kp, Ki, Kd);
+}
+
+void
+Printer::register_pid_calibrate()
+{
+    // PIDCalibrate._handle_connect(): PID_CALIBRATE HEATER=<short name>
+    for (auto &hp : heaters_) {
+        Heater *h = hp.get();
+        gcode_.register_mux_command(
+            "PID_CALIBRATE", "HEATER", h->short_name,
+            [this, h](GCodeCommand &g, std::string *e) {
+                return cmd_pid_calibrate(*h, g, e);
+            }, "Run PID calibration test");
+    }
+}
+
+bool
+Printer::cmd_pid_calibrate(Heater &h, GCodeCommand &g, std::string *err)
+{
+    // PIDCalibrate.cmd_PID_CALIBRATE()
+    double target;
+    int64_t zero = 0, write_file;
+    if (!g.get_float("TARGET", &target, err)
+        || !g.get_int("WRITE_FILE", &write_file, err, &zero))
+        return false;
+    toolhead_->get_last_move_time();
+    PidAutoTune calibrate;
+    calibrate.heater_max_power = h.max_power;
+    calibrate.calibrate_temp = target;
+    // heater.set_control(calibrate)
+    auto set_control = [&h](PidAutoTune *at) {
+        std::lock_guard<std::mutex> g(h.lock);
+        h.autotune = at;
+        h.target_temp = 0.;
+    };
+    set_control(&calibrate);
+    bool ok = set_temperature(h, target, true, err);
+    set_control(nullptr);
+    if (!ok)
+        return false;
+    // (WRITE_FILE: Klipper writes the samples to /tmp/heattest.txt; there
+    // is no such file here)
+    if (calibrate.busy()) {
+        *err = "pid_calibrate interrupted";
+        return false;
+    }
+    // Log and report results
+    double Kp, Ki, Kd;
+    calibrate.calc_final_pid(&Kp, &Ki, &Kd);
+    // (no SAVE_CONFIG yet: the values go into printer.cfg by hand)
+    gcode_.respond_info(fmt("PID parameters: pid_Kp=%.3f pid_Ki=%.3f"
+                            " pid_Kd=%.3f\n"
+                            "Put these parameters in the [%s] section of"
+                            " the printer config file\n"
+                            "(control: pid) and restart the printer.",
+                            Kp, Ki, Kd, h.name.c_str()));
+    return true;
 }
 
 } // namespace kl

@@ -48,6 +48,9 @@ public:
         // The web pages (the "www" root): pages such as penplot.html can
         // be uploaded there and are served at /<name>.  Not set = none.
         std::shared_ptr<FileSystem> www;
+        // Samples (one a second) per temperature sensor and field kept for
+        // server.temperature_store (Moonraker's temperature_store_size)
+        size_t temperature_store_size = 1200;
     };
     using Sender = std::function<void(int conn, const std::string &text)>;
 
@@ -128,6 +131,18 @@ private:
     uint32_t next_job_ = 1;
     std::string last_print_state_, last_klippy_state_;
     double start_time_;
+    // data_store.py: the last temperature_store_size samples of the
+    // sensors' temperature / target / power / speed (lock_)
+    struct TempSeries {
+        std::vector<std::string> fields; // "temperature", ...
+        // A ring of temperature_store_size samples per field, allocated
+        // whole (on the ESP32 an allocation over 4 KB goes to PSRAM)
+        std::vector<std::vector<float>> data;
+        size_t head = 0, count = 0;
+    };
+    std::map<std::string, TempSeries> temp_store_;
+    double last_temp_sample_ = -1e9;
+    void store_temperatures(const std::map<std::string, JValue> &st);
     // Objects that do not change while running (sent once)
     std::map<std::string, std::string> static_cache_;
 };
