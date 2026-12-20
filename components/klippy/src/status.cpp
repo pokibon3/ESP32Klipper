@@ -7,6 +7,7 @@
 #include "printer_internal.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <map>
@@ -216,6 +217,13 @@ Printer::object_names()
         n.push_back("fan");
     if (extruder_)
         n.push_back("extruder");
+    if (heaters_commands_)
+        n.push_back("heaters");
+    for (auto &h : heaters_)
+        if (h->name != "extruder")
+            n.push_back(h->name);
+    for (auto &t : temp_sensors_)
+        n.push_back(t->name);
     for (auto &s : servos_)
         n.push_back("servo " + s->name);
     for (auto &op : output_pins_)
@@ -294,8 +302,16 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("stalls", JValue::integer((int64_t)toolhead_->runouts()));
         o.set("extruder", JValue::str(extruder_ ? "extruder" : ""));
     } else if (name == "extruder" && extruder_) {
-        // PrinterExtruder.get_status() without the heater (not ported)
-        o.set("can_extrude", JValue::boolean(true));
+        // PrinterExtruder.get_status(): the heater's status, can_extrude
+        JValue hs = heater_status(*extruder_->heater);
+        for (const char *k : {"temperature", "target", "power"})
+            o.set(k, *hs.dict->find(k));
+        bool can_extrude;
+        {
+            std::lock_guard<std::mutex> g(extruder_->heater->lock);
+            can_extrude = extruder_->heater->can_extrude;
+        }
+        o.set("can_extrude", JValue::boolean(can_extrude));
         if (extruder_->stepper) {
             o.set("pressure_advance", num(extruder_->pressure_advance));
             o.set("smooth_time",
@@ -305,6 +321,43 @@ Printer::status_more(const std::string &name, JValue *out)
                       ? JValue::none()
                       : JValue::str(extruder_->motion_queue));
         }
+    } else if (name == "heaters" && heaters_commands_) {
+        // PrinterHeaters.get_status()
+        JValue h = JValue::make_list({}), se = JValue::make_list({});
+        for (const auto &n : available_heaters_)
+            h.list->push_back(JValue::str(n));
+        for (const auto &n : available_sensors_)
+            se.list->push_back(JValue::str(n));
+        o.set("available_heaters", h);
+        o.set("available_sensors", se);
+        o.set("available_monitors", JValue::make_list({}));
+    } else if (name.compare(0, 19, "temperature_sensor ") == 0
+               && [&] {
+                      for (auto &t : temp_sensors_)
+                          if (t->name == name) {
+                              // PrinterSensorGeneric.get_status()
+                              std::lock_guard<std::mutex> g(t->lock);
+                              auto r2 = [](double v) {
+                                  return JValue::number(
+                                      std::round(v * 100.) / 100.);
+                              };
+                              o.set("temperature", r2(t->last_temp));
+                              o.set("measured_min_temp", r2(t->measured_min));
+                              o.set("measured_max_temp", r2(t->measured_max));
+                              return true;
+                          }
+                      return false;
+                  }()) {
+    } else if ((name == "heater_bed"
+                || name.compare(0, 15, "heater_generic ") == 0)
+               && [&] {
+                      for (auto &h : heaters_)
+                          if (h->name == name) {
+                              d = heater_status(*h);
+                              return true;
+                          }
+                      return false;
+                  }()) {
     } else if (name == "gcode_move") {
         double gp[3], ho[3];
         for (int i = 0; i < 3; i++) {

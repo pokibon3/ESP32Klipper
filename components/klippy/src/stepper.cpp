@@ -265,17 +265,31 @@ Printer::load_stepper(ConfigSection sec, char kin_axis, std::string *err,
         sp->kin_sk = cartesian_stepper_alloc(kin_axis);
     sp->oid = mcu_.create_oid();
     mcu_.register_config_callback([this, sp] { build_stepper_config(*sp); });
-    if (sp->has_enable && sp->enable_line == sp) {
-        sp->enable_oid = mcu_.create_oid();
+    if (sp->has_enable && sp->enable_line == sp)
         reserved_move_slots_++; // mcu.request_move_queue_slot()
+    steppers_.push_back(std::move(s));
+    return true;
+}
+
+void
+Printer::register_enable_pin_config(PrinterStepper &s)
+{
+    // stepper_enable.py setup_enable_pin(): the MCU_digital_out of the
+    // enable pin (once for steppers that share it).  Klipper sets the
+    // steppers up with the toolhead, after the other sections: their
+    // _build_config() (and oids) come after those of the other sections'
+    // pins, so this is registered then (see load_config())
+    if (!s.has_enable || s.enable_line != &s)
+        return;
+    PrinterStepper *sp = &s;
+    mcu_.register_config_callback([this, sp] {
+        sp->enable_oid = mcu_.create_oid();
         int inv = sp->enable_pin.invert;
         mcu_.add_config_cmd(fmt("config_digital_out oid=%d pin=%s value=%d"
                                 " default_value=%d max_duration=0",
                                 sp->enable_oid, sp->enable_pin.pin.c_str(),
                                 inv, inv));
-    }
-    steppers_.push_back(std::move(s));
-    return true;
+    });
 }
 
 void

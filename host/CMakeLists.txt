@@ -89,3 +89,7 @@ target_link_libraries(batch_host PRIVATE klippy)
 # TMC register values from printer.cfg (tools/klipper_ref/tmc_regs.py)
 add_executable(tmc_regs tmc_regs.cpp)
 target_link_libraries(tmc_regs PRIVATE link_tests)
+
+# Heaters, temperature sensors and verify_heater on the simulated MCU
+add_executable(heater_test heater_test.cpp)
+target_link_libraries(heater_test PRIVATE link_tests)

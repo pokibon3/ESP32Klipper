@@ -102,6 +102,9 @@ public:
                            GCodeCommand::ParamList *params,
                            std::string *commandline);
     bool in_script_depth() const { return depth_ > 0; }
+    // Nesting of the running command: 1 = a line of the input, more =
+    // run by a macro or another command (gcode.py need_ack is for 1 only)
+    int depth() const { return depth_; }
     // G-code from a file, not a printer (Klipper's batch mode, -i):
     // cmd_default accepts M106 without a fan
     bool fileinput = false;

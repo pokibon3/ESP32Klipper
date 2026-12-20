@@ -36,6 +36,8 @@
 
 namespace kl {
 
+struct TempConverter;
+
 // pins.py: "[^|~][!][chip:]pin"
 struct PinParams {
     std::string chip = "mcu";
@@ -290,6 +292,9 @@ private:
     struct Servo;
     struct Extruder;
     struct DisplayStatus;
+    struct AdcSensor;
+    struct Heater;
+    struct TempSensor;
 
     // extras/input_shaper.py InputShaperParams + AxisInputShaper
     struct ShaperParams {
@@ -330,13 +335,40 @@ private:
                                    double allow_early);
     // kinematics/extruder.py (extruder.cpp)
     bool load_extruder(std::set<std::string> *handled, std::string *err);
+    bool extruder_setup_heater(std::string *err);
     void extruder_connect();
     void set_pressure_advance(double pressure_advance, double smooth_time);
     void register_extruder_commands();
     bool cmd_SET_E_ROTATION_DISTANCE(PrinterStepper &s, GCodeCommand &g,
                                      std::string *err);
+    // heaters.py, heater_bed.py, heater_generic, verify_heater.py,
+    // temperature_sensor.py (heaters.cpp); thermistor.py,
+    // adc_temperature.py, mcu.py MCU_adc (temperature.cpp)
+    bool load_sensor_types(std::set<std::string> *handled, std::string *err);
+    AdcSensor *setup_sensor(ConfigSection sec, std::string *err);
+    void adc_config(AdcSensor &a);
+    Heater *setup_heater(ConfigSection sec, const std::string &gcode_id,
+                         std::string *err);
+    bool load_heater_section(const std::string &name, std::string *err);
+    bool load_temperature_sensor(const std::string &name, std::string *err);
+    void register_heaters_commands();
+    void heaters_connect();
+    void heaters_shutdown();
+    void turn_off_all_heaters();
+    std::string heaters_get_temp(double eventtime);
+    void heater_get_temp(Heater &h, double eventtime, double *temp,
+                         double *target);
+    bool heater_set_temp(Heater &h, double degrees, std::string *err);
+    bool set_temperature(Heater &h, double temp, bool wait, std::string *err);
+    double heater_check_event(Heater &h, double eventtime);
+    bool cmd_temperature_wait(Heater *h, TempSensor *t, GCodeCommand &g,
+                              std::string *err);
+    double heaters_stats(double eventtime);
+    JValue heater_status(Heater &h);
+    Heater *lookup_heater(const std::string &short_name);
     // servo.py (servo.cpp)
-    bool load_servos(std::set<std::string> *handled, std::string *err);
+    bool load_servos(std::set<std::string> *handled, std::string *err,
+                     const std::string &only = "");
     // fan.py (fan.cpp)
     bool load_fan(std::set<std::string> *handled, std::string *err);
     int fan_apply_speed(double print_time, double value,
@@ -347,6 +379,8 @@ private:
     bool update_input_shaping(std::string *err);
     void register_input_shaper_commands();
     void build_stepper_config(PrinterStepper &s);
+    void register_enable_pin_config(PrinterStepper &s);
+    void set_section_order(const std::string &section);
     void register_commands();
     void setup_toolhead_hooks();
     bool check_move(Move &m, std::string *err);
@@ -443,6 +477,18 @@ private:
     std::unique_ptr<Fan> fan_;
     std::vector<std::unique_ptr<Servo>> servos_;
     std::unique_ptr<Extruder> extruder_;
+    // heaters.py PrinterHeaters
+    std::vector<std::unique_ptr<AdcSensor>> adc_sensors_;
+    std::vector<std::unique_ptr<Heater>> heaters_;
+    std::vector<std::unique_ptr<TempSensor>> temp_sensors_;
+    std::map<std::string, std::function<std::unique_ptr<TempConverter>(
+                              ConfigSection, std::string *)>>
+        sensor_factories_;
+    std::vector<std::string> available_heaters_, available_sensors_;
+    // gcode_id (M105) -> heater or sensor
+    std::map<std::string, std::pair<Heater *, TempSensor *>> gcode_id_to_sensor_;
+    bool heaters_commands_ = false;
+    TimerList::Handle heaters_stats_timer_;
     std::vector<std::unique_ptr<Tmc2209>> tmcs_;
     std::vector<std::unique_ptr<McuEndstop>> endstops_;
     std::vector<std::unique_ptr<Macro>> macros_;

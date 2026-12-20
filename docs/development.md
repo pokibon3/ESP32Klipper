@@ -8,7 +8,7 @@
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
 - SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
-- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。次は P1（ヒーター、温度、PID）
+- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーターと温度センサーまで済んだ（2026-12-20）。次は `PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴
 
 ## ソースの構成
 
@@ -428,7 +428,7 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 - G1 の E は本家の `gcode_move.py` と同じ計算（`M82`/`M83`、`extrude_factor`）。前は E を変えるとエラーにしていた
 - `register_mux_default()`：本家の `register_mux_command(..., None, ...)`（キーが無いときの既定）。`SET_PRESSURE_ADVANCE` が使う
 
-本家との比較：`tools/klipper_ref/cases/extruder.cfg`（SKR Pico の E0、ヒーターつき）で `extruder.gcode`（Bambu Studio でスライスしたドームの1・2層目、約 1000 行。途中でプレッシャーアドバンスの値と平滑化の時間を変え、最後に絶対 E・押し出しだけの移動・引き戻し）。押出機のステップ（`queue_step` 3151 個、向きの切り替え 330 回）を含めて一致する。ヒーターはまだ無いので `--ignore-pins gpio23,gpio27` でヒーターの MCU オブジェクトを除いて比べる。コマンドの返答とエラー（`extruder_cmds.gcode`、`extruder_error.gcode`、`extruder_pa_error.gcode`、`[extruder]` なしの `extruder_none.gcode`）も一致する。
+本家との比較：`tools/klipper_ref/cases/extruder.cfg`（SKR Pico の E0、ヒーターつき）で `extruder.gcode`（Bambu Studio でスライスしたドームの1・2層目、約 1000 行。途中でプレッシャーアドバンスの値と平滑化の時間を変え、最後に絶対 E・押し出しだけの移動・引き戻し）。押出機のステップ（`queue_step` 3151 個、向きの切り替え 330 回）を含めて一致する。（ヒーターを入れるまでは `--ignore-pins gpio23,gpio27` でヒーターの MCU オブジェクトを除いて比べていた。今はヒーターも含めて一致する）コマンドの返答とエラー（`extruder_cmds.gcode`、`extruder_error.gcode`、`extruder_pa_error.gcode`、`[extruder]` なしの `extruder_none.gcode`）も一致する。
 
 仮想 MCU（`tools/sim_mcu`）に ADC（`adccmds.c`、gpio26〜29、`ADC_MAX` 4095、読みは 25℃ ほどの固定値）を足した。本家はヒーターの温度センサーに `ADC_MAX` を要るので、これが無いと本家の側が動かない。
 
@@ -467,3 +467,25 @@ P0'（CPU の見積もり）のために、押出機の動きを本家どおり�
 - **バージョン**：`components/ui/CMakeLists.txt` が CMake の構成時に `git describe --tags --always --dirty` を `KL_VERSION` として渡す。`.git/HEAD` と `.git/logs/HEAD` を構成の依存にしているので、コミットやチェックアウトのあとのビルドで更新される。ESP-IDF が部品の依存を調べるとき（スクリプトとして読む）は飛ばす
 - **画面の確認**：`./build/host/ui_screens <出力先> [128x128|480x320]` の `0_boot.png` がスプラッシュ、`0b_boot_failed.png` が失敗のときの一覧
 - **容量**：AtomS3R のアプリ領域の空きは 16% から 12% に、CYD は 24%（画像 3 サイズで約 40KB、Montserrat 12 を追加）
+
+## ヒーターと温度センサー（P1、2026-12-20）
+
+本家の `extras/heaters.py`、`verify_heater.py`、`heater_bed.py`、`heater_generic.py`、`temperature_sensor.py`、`thermistor.py`、`adc_temperature.py` と、`kinematics/extruder.py` のヒーターの部分を移した（`components/klippy/src/heaters.cpp`、`temperature.cpp`）。
+
+- **温度センサー**（`temperature.cpp`）：MCU の `analog_in`（`config_analog_in`、`query_analog_in` を 0.3 秒ごと、8 回の平均）。本家と同じく、温度の範囲（`min_temp`〜`max_temp`）を ADC の値に直して MCU に渡し、範囲を外れると MCU 自身が止まる。換算は、サーミスタ（Steinhart-Hart、`beta`）、AD595/AD597/AD8494〜AD8497、PT100 INA826、PT1000 の表、`[thermistor]`・`[adc_temperature]` の自作の表。本家の `temperature_sensors.cfg` の表はすべて入れた。SPI・I2C のセンサー（MAX31865、BME280 など）は無い（`Temperature sensor '…' is not supported yet` のエラー）
+- **ヒーター**（`heaters.cpp`）：本家と同じく、温度の報告はシリアルのスレッドで受け、そこで PID かウォーターマークで出力を決めて `queue_digital_out` を送る（本家のバックグラウンドのスレッド）。klippy のタスクは目標温度を書くだけで、ヒーターごとの mutex で守る。PWM は MCU のソフトウェア PWM（`set_digital_out_pwm_cycle`）で、`max_duration` は 3 秒。ホストからの更新が 3 秒途切れると MCU がヒーターを切って止まる
+- **安全**：本家と同じく、klippy のタスクが 1 秒ごとに `verify_mainthread_time` を 5 秒先まで延ばし、それを過ぎるとヒーターを 0 にする（klippy のタスクが止まったとき）。`verify_heater` は 1 秒ごとに温度を見て、目標に向かって上がらない（`check_gain_time` の間に `heating_gain` 上がらない）、または目標から下がったまま（`max_error` を超える）だと「Heater … not heating at expected rate」で止める。停止したとき（`invoke_shutdown`、MCU の停止）はヒーターをすぐ 0 にする。バッチ実行の終わりにもヒーターを切る
+- **押し出しの禁止**：ヒーターの温度（1 秒で平滑化）が `min_extrude_temp`（既定 170℃）未満だと、E を動かす移動は「Extrude below minimum temp」のエラー。本家と同じく、バッチモード（ファイルへの出力）では温度に関係なく押し出せる
+- **G-code**：M104/M109（`T` は 0 だけ）、M140/M190、M105（バッチモードでは本家と同じく `ok` を付けて返す）、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、`TURN_OFF_HEATERS`。待つあいだは 1 秒ごとに温度を返す
+- **状態**：`heaters`（`available_heaters`・`available_sensors`）、`extruder`・`heater_bed`・`heater_generic …`（`temperature`、`target`、`power`）、`temperature_sensor …`（`measured_min_temp`・`measured_max_temp` も）
+- **oid の順番**：`query_analog_in` の `clock` は oid の番号で決まるので、本家と同じ番号にした。本家は MCU のピン（`MCU_digital_out`、`MCU_pwm`、`MCU_adc`）の oid を MCU の設定を作るとき（`_build_config`）に、printer.cfg のセクションの順、最後にツールヘッド（ステッパーの enable ピン、押出機のヒーター）の順で割り当てる。こちらも `Mcu::set_config_order()` で設定のコールバックをその順に並べ、ピンの oid をコールバックの中で割り当てるようにした（`[fan]`、`[output_pin]`、`[servo]`、ステッパーの enable ピン）
+
+本家との比較：`tools/klipper_ref/cases/heaters.cfg`（`extruder.cfg` にウォーターマークのベッド、自作サーミスタの `[heater_generic]`、`[temperature_sensor]`、`[verify_heater]` を足したもの）で `heaters.gcode`（M104/M109/M140/M190/M105、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、移動と押し出し、`TURN_OFF_HEATERS`）とエラー 6 つが一致する。`temperature_sensors.cfg`・`temperature_sensors2.cfg`（本家の `test/klippy/temperature.cfg` を元に、使えるセンサーの種類 19 個すべて）で、範囲の確認の ADC の値（`query_analog_in` の `min_value`・`max_value`）も一致する。今までの 34 ケースも、`--ignore-pins` なしですべて一致する。
+
+バッチ実行では温度の報告が来ないので、制御は `heater_test`（仮想 MCU、ADC は約 25℃ の固定値）で試す：3 つのセンサーが約 25℃、M105、冷えているときの押し出しの禁止、M104/M140 でヒーターのピンが入る、`max_power` の上限、`TEMPERATURE_WAIT`、温度が上がらないので約 21 秒後（`check_gain_time` 20 秒 + `max_error`）に `verify_heater` が止め、ヒーターのピンが切れる。
+
+```sh
+ninja -C build/host heater_test && ./build/host/heater_test
+```
+
+容量：AtomS3R のアプリ領域の空きは 12% から 9%、CYD は 24% から 20%。

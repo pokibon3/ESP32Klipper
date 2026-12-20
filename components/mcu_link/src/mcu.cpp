@@ -4,6 +4,8 @@
 
 #include "mcu_link/mcu.hpp"
 
+#include <algorithm>
+
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
@@ -57,8 +59,12 @@ Mcu::finalize_config()
 {
     if (finalized_)
         return;
+    std::stable_sort(config_callbacks_.begin(), config_callbacks_.end(),
+                     [](const auto &a, const auto &b) {
+                         return a.first < b.first;
+                     });
     for (auto &cb : config_callbacks_)
-        cb();
+        cb.second();
     finalized_ = true;
     config_cmds_.insert(config_cmds_.begin(),
                         "allocate_oids count=" + std::to_string(oid_count_));

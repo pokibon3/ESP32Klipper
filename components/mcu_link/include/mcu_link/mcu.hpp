@@ -31,9 +31,14 @@ public:
     int create_oid() { return oid_count_++; }
     // Callbacks run in finalize, before the commands are sent
     // (mcu.register_config_callback); they add config commands.
+    // They run in the order of set_config_order() at registration (then
+    // in registration order): Klipper loads the config sections in file
+    // order and the toolhead last, and the oids the callbacks make (pins,
+    // ADCs) follow that order - an ADC's query slot depends on its oid.
     void register_config_callback(std::function<void()> cb) {
-        config_callbacks_.push_back(std::move(cb));
+        config_callbacks_.emplace_back(config_order_, std::move(cb));
     }
+    void set_config_order(int order) { config_order_ = order; }
     void add_config_cmd(const std::string &cmd, bool is_init = false,
                         bool on_restart = false);
 
@@ -94,7 +99,8 @@ private:
     ClockSync clocksync_;
     int fd_ = -1;
     int oid_count_ = 0;
-    std::vector<std::function<void()>> config_callbacks_;
+    std::vector<std::pair<int, std::function<void()>>> config_callbacks_;
+    int config_order_ = 0;
     std::vector<std::string> config_cmds_, restart_cmds_, init_cmds_;
     bool finalized_ = false;
     uint32_t config_crc_ = 0;

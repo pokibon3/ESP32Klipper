@@ -288,6 +288,10 @@ Printer::load_config(const std::string &text, std::string *err,
     std::set<std::string> handled = {"printer", "mcu", "stepper_x",
                                       "stepper_y", "stepper_z",
                                       "duplicate_pin_override"};
+    // heaters.py load_config(): the sensor types (temperature_sensors.cfg,
+    // [thermistor <name>], [adc_temperature <name>])
+    if (!load_sensor_types(&handled, err))
+        return false;
     if (!load_extruder(&handled, err))
         return false;
     // [mcu] (serial port is chosen by the caller)
@@ -339,6 +343,35 @@ Printer::load_config(const std::string &text, std::string *err,
         } else if (name == "input_shaper") {
             if (!load_input_shaper(config_.getsection(name), err))
                 return false;
+            handled.insert(name);
+        } else if (name == "heater_bed"
+                   || name.compare(0, 15, "heater_generic ") == 0) {
+            if (!load_heater_section(name, err))
+                return false;
+            handled.insert(name);
+        } else if (name.compare(0, 19, "temperature_sensor ") == 0) {
+            if (!load_temperature_sensor(name, err))
+                return false;
+            handled.insert(name);
+        }
+    }
+    // Klipper sets up the toolhead after the other sections: the enable
+    // pins of the kinematic steppers, then the extruder (its heater, then
+    // its stepper)
+    set_section_order("stepper_x");
+    for (PrinterStepper *s : kin_steppers())
+        register_enable_pin_config(*s);
+    if (!extruder_setup_heater(err))
+        return false;
+    if (extruder_ && extruder_->stepper)
+        register_enable_pin_config(*extruder_->stepper);
+    for (const auto &name : config_.sections()) {
+        // [verify_heater <name>]: read by setup_heater()
+        if (name.compare(0, 14, "verify_heater ") == 0) {
+            if (!lookup_heater(name.substr(14))) {
+                *err = "Unknown heater '" + name.substr(14) + "'";
+                return false;
+            }
             handled.insert(name);
         }
     }
@@ -417,6 +450,21 @@ Printer::load_config(const std::string &text, std::string *err,
 }
 
 void
+Printer::set_section_order(const std::string &section)
+{
+    // The order of the MCU config callbacks (see Mcu::set_config_order()):
+    // the sections in file order, the toolhead (steppers, extruder) last
+    int order = 1 << 20;
+    if (section.compare(0, 8, "stepper_") != 0 && section != "extruder") {
+        const auto &names = config_.sections();
+        auto it = std::find(names.begin(), names.end(), section);
+        if (it != names.end())
+            order = (int)(it - names.begin());
+    }
+    mcu_.set_config_order(order);
+}
+
+void
 Printer::setup_toolhead_hooks()
 {
     gcode_.clock = [this] { return monotonic(); };
@@ -458,6 +506,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     }
     mcu_.set_shutdown_callback([this](const std::string &msg) {
         ready_ = false;
+        heaters_shutdown();
         fprintf(stderr, "Printer shutdown: %s\n", msg.c_str());
         fprintf(stderr, "%s", trace_dump().c_str());
     });
@@ -488,6 +537,7 @@ Printer::connect(const std::string &port, int baud, std::string *err)
     extruder_connect();
     shutdown_msg_.clear();
     ready_ = true;
+    heaters_connect();
     idle_timeout_ready();
     delayed_gcode_ready();
     // Keep step flushing and clock sync going while this task waits for
@@ -528,6 +578,7 @@ Printer::connect_file(const std::string &out_path,
     extruder_connect();
     shutdown_msg_.clear();
     ready_ = true;
+    heaters_connect();
     idle_timeout_ready();
     delayed_gcode_ready();
     return true;
@@ -541,6 +592,7 @@ Printer::finish_batch()
     std::string err;
     double print_time = toolhead_->get_last_move_time();
     motor_off(&err);
+    turn_off_all_heaters(); // PrinterHeaters.turn_off_all_heaters()
     fan_request_restart(print_time);
     toolhead_->dwell(0.500);
     wait_moves();
@@ -601,6 +653,7 @@ Printer::invoke_shutdown(const std::string &msg)
         return;
     ready_ = false;
     shutdown_msg_ = msg;
+    heaters_shutdown();
     fprintf(stderr, "Printer shutdown: %s\n", msg.c_str());
     mcu_.emergency_stop();
 }

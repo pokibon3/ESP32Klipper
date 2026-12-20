@@ -18,6 +18,7 @@ bool
 Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
 {
     // pwm_tool.py PrinterOutputPin (soft PWM through the motion queue)
+    set_section_order(sec.get_name());
     auto op = std::make_unique<OutputPin>();
     op->name = sec.get_name().substr(sec.get_name().find(' ') + 1);
     op->pwm_tool = pwm_tool;
@@ -59,7 +60,8 @@ Printer::load_output_pin(ConfigSection sec, bool pwm_tool, std::string *err)
         *err = "shutdown value must be 0.0 or 1.0 on soft pwm";
         return false;
     }
-    op->oid = mcu_.create_oid();
+    if (pwm_tool)
+        op->oid = mcu_.create_oid(); // pwm_tool.py: when set up
     op->se = mq_->allocate_syncemitter(sec.get_name().c_str(), false);
     OutputPin *p = op.get();
     if (!pwm_tool) {
@@ -123,7 +125,11 @@ void
 Printer::output_pin_config(OutputPin &p)
 {
     // MCU_pwm._build_config() / MCU_digital_out._build_config(), with
-    // max_duration 0 (output_pin.py and fan.py set it so)
+    // max_duration 0 (output_pin.py and fan.py set it so).  The oid is
+    // made here, as Klipper does (in the order the pins were set up), so
+    // the oids match Klipper's (an ADC's query slot depends on its oid)
+    if (p.oid < 0)
+        p.oid = mcu_.create_oid();
     if (p.is_pwm && p.hardware_pwm) {
         double pt = mcu_.estimated_print_time(monotonic());
         p.last_clock = mcu_.print_time_to_clock(pt + 0.200);

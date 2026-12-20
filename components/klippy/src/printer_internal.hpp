@@ -10,7 +10,9 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <vector>
 
 namespace kl {
 
@@ -88,6 +90,7 @@ struct Printer::Extruder : public ExtraAxis {
     double config_pa = 0., config_smooth_time = 0.040;
     double pressure_advance = 0., pressure_advance_smooth_time = 0.;
     std::string motion_queue;
+    Printer::Heater *heater = nullptr; // the hotend heater
 
     bool check_move(Move &move, int ea_index, std::string *err) override;
     double calc_junction(const Move &prev_move, const Move &move,
@@ -169,6 +172,92 @@ struct Printer::PrintStats {
     PrintStatsInfo info;
     double print_start_time = -1., last_pause_time = -1.;
     double prev_pause_duration = 0., init_duration = 0.;
+};
+
+// adc_temperature.py / thermistor.py: ADC value (0..1) <-> temperature
+struct TempConverter {
+    virtual ~TempConverter() = default;
+    virtual double calc_temp(double adc) const = 0;
+    virtual double calc_adc(double temp) const = 0;
+};
+
+// mcu.py MCU_adc + adc_temperature.py PrinterADCtoTemperature: an ADC pin
+// sampled by the MCU (query_analog_in), its reports turned into
+// temperatures.  The reports arrive on the serial thread: the callback
+// runs there (as Klipper's run on its background thread).
+struct Printer::AdcSensor {
+    std::string name;     // config section ("extruder", "heater_bed" ...)
+    PinParams pin;
+    int oid = -1;
+    std::unique_ptr<TempConverter> conv;
+    double report_time = 0., sample_time = 0.;
+    int sample_count = 0, range_check_count = 0;
+    double min_sample = 0., max_sample = 0.;
+    double inv_max_adc = 0.;
+    int64_t report_clock = 0;
+    std::function<void(double read_time, double temp)> callback;
+    std::mutex lock;      // last_state
+    double last_read_time = 0., last_value = 0.;
+    void handle_samples(Printer &p, uint64_t next_clock,
+                        const std::vector<uint16_t> &values);
+    void setup_minmax(double min_temp, double max_temp);
+    // get_report_time_delta() (adc_temperature.py REPORT_TIME)
+    static constexpr double kReportTime = 0.300;
+};
+
+// heaters.py Heater (+ ControlBangBang / ControlPID, verify_heater.py
+// HeaterCheck).  Fields under lock are used by the serial thread too.
+struct Printer::Heater {
+    std::string name, short_name; // "extruder" / "heater_generic x", "x"
+    std::string gcode_id;         // "T0", "B" ("" = not in M105)
+    AdcSensor *sensor = nullptr;
+    double min_temp = 0., max_temp = 0., pwm_delay = 0.3;
+    double min_extrude_temp = 170.;
+    double max_power = 1., min_pwm_change = 0.05;
+    double smooth_time = 1., inv_smooth_time = 1.;
+    std::mutex lock;
+    bool can_extrude = false;
+    double verify_mainthread_time = -999.;
+    double last_temp = 0., smoothed_temp = 0., target_temp = 0.;
+    double last_temp_time = 0.;
+    double next_pwm_time = 0., last_pwm_value = 0.;
+    // control: "watermark" (ControlBangBang) or "pid" (ControlPID)
+    bool pid = false;
+    double max_delta = 2.;
+    bool heating = false;
+    double Kp = 0., Ki = 0., Kd = 0., min_deriv_time = 1.;
+    double temp_integ_max = 0.;
+    double prev_temp = 25., prev_temp_time = 0., prev_temp_deriv = 0.;
+    double prev_temp_integ = 0.;
+    // MCU_pwm (software PWM, max_duration MAX_HEAT_TIME) on its own
+    // command queue
+    PinParams pin;
+    int pwm_oid = -1;
+    double pwm_cycle_time = 0.1;
+    double pwm_max = 0.;
+    uint64_t pwm_last_clock = 0;
+    command_queue *cq = nullptr;
+    // verify_heater.py HeaterCheck
+    double hysteresis = 5., max_error = 120., heating_gain = 2.;
+    double check_gain_time = 20.;
+    bool approaching_target = false, starting_approach = false;
+    double last_target = 0., goal_temp = 0., error = 0.;
+    double goal_systime = 0.;
+    TimerList::Handle check_timer;
+
+    // Called with lock held
+    void temperature_update(Printer &p, double read_time, double temp);
+    void set_pwm(Printer &p, double read_time, double value);
+    bool check_busy() const; // control.check_busy() (lock held)
+};
+
+// temperature_sensor.py PrinterSensorGeneric ([temperature_sensor <name>])
+struct Printer::TempSensor {
+    std::string name;     // "temperature_sensor <name>"
+    AdcSensor *sensor = nullptr;
+    double min_temp = -273.15, max_temp = 99999999.9;
+    std::mutex lock;
+    double last_temp = 0., measured_min = 99999999., measured_max = 0.;
 };
 
 } // namespace kl

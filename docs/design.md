@@ -1044,6 +1044,8 @@ Klipper では、ヒーターの PWM をホストが MCU に送るたびに `max
 | P2 スライサーの G-code をそのまま | `[exclude_object]`、`[firmware_retraction]`（G10/G11）、M73、`[include]`、`SAVE_CONFIG`（PID や Z オフセットの保存） | PrusaSlicer・OrcaSlicer の Klipper 向け設定で書き出した G-code が、手直しなしで印刷できる |
 | P3 ベッドの調整 | `[probe]`、`[bltouch]`、`[safe_z_home]`、Z オフセット、`[bed_mesh]`、`z_tilt` | ベッドメッシュを取って、補正を効かせて印刷できる |
 
+P1 の進み具合（2026-12-20）：温度センサー、ヒーター（PID・ウォーターマーク）、`verify_heater`、`[heater_bed]`・`[heater_generic]`・`[temperature_sensor]`、M104/M109/M140/M190・M105・`TEMPERATURE_WAIT`・`SET_HEATER_TEMPERATURE`・`TURN_OFF_HEATERS`、`min_extrude_temp`、状態（`heaters` など）が済んだ。残りは `PID_CALIBRATE`、`[heater_fan]`、M221、`server.temperature_store`、SKR Pico での机上の試験、20mm キューブ。
+
 TMC2130・TMC5160・TMC2240（SPI）、`[neopixel]`、delta などの運動学（原点復帰と範囲の判定を Python から移す必要がある）は、必要になったときに足す。
 
 **CPU の見積もり**
@@ -1089,6 +1091,6 @@ TMC2130・TMC5160・TMC2240（SPI）、`[neopixel]`、delta などの運動学�
 
 - [x] 最初に使う機体: pochitron2 の 3D プリンタ版（Positron 風、ダイレクトエクストルーダーと Bambu Lab X1/P1 互換のホットエンド。pochitron2/3dp/REQUIREMENTS.md）。ボードは今の SKR Pico（2026-12-20 決定）。ピンは部品がそろってから
 - [x] 狙う速さ: 入力シェーパーありで 150 mm/s（2026-12-20 決定。P0' の測定で、シェーパーとプレッシャーアドバンスありで平均 19%、最大 32%）
-- [ ] サーミスタの種類（ホットエンドとベッドとも未定）。本家の表（thermistor.py と adc_temperature.py の `sensor_type`）をすべて移植して、部品が届いたら printer.cfg で選ぶ
+- [ ] サーミスタの種類（ホットエンドとベッドとも未定）。本家の表（thermistor.py と adc_temperature.py の `sensor_type`）をすべて移植して（2026-12-20 済み）、部品が届いたら printer.cfg で選ぶ
 - [ ] ESP32 の 2 つ目のコアにステップ計算を移すかどうか（今の負荷の分け方を測ってから）
 

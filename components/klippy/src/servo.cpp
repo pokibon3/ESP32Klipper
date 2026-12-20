@@ -33,12 +33,15 @@ Printer::Servo::pwm_from_pulse_width(double width) const
 }
 
 bool
-Printer::load_servos(std::set<std::string> *handled, std::string *err)
+Printer::load_servos(std::set<std::string> *handled, std::string *err,
+                     const std::string &only)
 {
     for (const auto &sname : config_.sections()) {
-        if (sname.compare(0, 6, "servo ") != 0)
+        if (sname.compare(0, 6, "servo ") != 0
+            || (!only.empty() && sname != only))
             continue;
         ConfigSection sec = config_.getsection(sname);
+        set_section_order(sname);
         auto s = std::make_unique<Servo>();
         s->name = sname.substr(6);
         s->min_width = sec.getfloat("minimum_pulse_width", .001, NAN, NAN, 0.,
@@ -75,7 +78,6 @@ Printer::load_servos(std::set<std::string> *handled, std::string *err)
         pin->shutdown_value = std::max(0., std::min(1., shutdown));
         pin->mcu_last_value = pin->start_value;
         pin->last_value = 0.; // PrinterServo.last_value
-        pin->oid = mcu_.create_oid();
         pin->se = mq_->allocate_syncemitter(sname.c_str(), false);
         OutputPin *p = pin.get();
         // GCodeRequestQueue(config, mcu, self._set_pwm)

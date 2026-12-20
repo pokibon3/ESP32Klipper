@@ -19,6 +19,7 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
 {
     if (!config_.has_section("fan"))
         return true;
+    set_section_order("fan");
     ConfigSection sec = config_.getsection("fan");
     auto f = std::make_unique<Fan>();
     f->name = "fan";
@@ -55,9 +56,14 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
         *err = "shutdown value must be 0.0 or 1.0 on soft pwm";
         return false;
     }
-    pwm->oid = mcu_.create_oid();
     pwm->se = mq_->allocate_syncemitter("fan", false);
     f->pwm = pwm.get();
+    // GCodeRequestQueue(config, mcu, self._apply_speed); the PWM pin is set
+    // up before the enable pin, as in fan.py
+    pwm->apply = [this](double pt, double value, double *next_min_time) {
+        return (OutputPin::Action)fan_apply_speed(pt, value, next_min_time);
+    };
+    output_pin_setup_queue(*pwm);
 
     if (sec.has("enable_pin")) {
         // ppins.setup_pin('digital_out', enable_pin): no queue of its
@@ -72,7 +78,6 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
             en->start_value = 1.;
             en->shutdown_value = 1.;
         }
-        en->oid = mcu_.create_oid();
         en->se = mq_->allocate_syncemitter("fan enable_pin", false);
         OutputPin *ep = en.get();
         reserved_move_slots_++;
@@ -81,11 +86,6 @@ Printer::load_fan(std::set<std::string> *handled, std::string *err)
         fan_pins_.push_back(std::move(en));
     }
 
-    // GCodeRequestQueue(config, mcu, self._apply_speed)
-    pwm->apply = [this](double pt, double value, double *next_min_time) {
-        return (OutputPin::Action)fan_apply_speed(pt, value, next_min_time);
-    };
-    output_pin_setup_queue(*pwm);
     fan_pins_.push_back(std::move(pwm));
     fan_ = std::move(f);
 

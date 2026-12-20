@@ -4,9 +4,9 @@
 // the junction limit (instantaneous_corner_velocity), and pressure advance
 // in kin_extruder.c (built unmodified).
 //
-// Not ported yet: the hotend heater (heater_pin, sensor_*, control,
-// min_extrude_temp, M104/M109) - extrusion is always allowed - and more
-// than one extruder ([extruder1], [extruder_stepper]).
+// The hotend heater (heater_pin, sensor_*, control, min_extrude_temp,
+// M104/M109) is set up in heaters.cpp (extruder_setup_heater()).  Not
+// ported yet: more than one extruder ([extruder1], [extruder_stepper]).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -25,7 +25,17 @@ namespace kl {
 bool
 Printer::Extruder::check_move(Move &move, int ea_index, std::string *err)
 {
-    // heater.can_extrude: no heater yet (always allowed)
+    bool can_extrude;
+    {
+        std::lock_guard<std::mutex> g(heater->lock);
+        can_extrude = heater->can_extrude;
+    }
+    if (!can_extrude) {
+        if (err)
+            *err = "Extrude below minimum temp\n"
+                   "See the 'min_extrude_temp' config option for details";
+        return false;
+    }
     double axis_r = move.axes_r[ea_index];
     double axis_d = move.axes_d[ea_index];
     if ((!move.axes_d[0] && !move.axes_d[1]) || axis_r < 0.) {
@@ -98,7 +108,8 @@ Printer::load_extruder(std::set<std::string> *handled, std::string *err)
         return true;
     ConfigSection sec = config_.getsection("extruder");
     auto e = std::make_unique<Extruder>();
-    // PrinterExtruder.__init__() (the heater is not ported yet)
+    // PrinterExtruder.__init__() (the heater: extruder_setup_heater(),
+    // after the other sections, as Klipper builds the toolhead last)
     e->nozzle_diameter = sec.getfloat("nozzle_diameter", 0., NAN, NAN, 0.);
     if (!sec.has("nozzle_diameter"))
         sec.get("nozzle_diameter");
@@ -321,6 +332,54 @@ Printer::cmd_SET_E_ROTATION_DISTANCE(PrinterStepper &s, GCodeCommand &g,
         rotation_dist = -rotation_dist;
     gcode_.respond_info(fmt("Extruder 'extruder' rotation distance set to"
                             " %0.6f", rotation_dist));
+    return true;
+}
+
+/****************************************************************
+ * Hotend heater
+ ****************************************************************/
+
+bool
+Printer::extruder_setup_heater(std::string *err)
+{
+    // PrinterExtruder.__init__(): pheaters.setup_heater(config, 'T0'), and
+    // M104/M109 for [extruder]
+    if (!extruder_)
+        return true;
+    Heater *h = setup_heater(config_.getsection("extruder"), "T0", err);
+    if (!h)
+        return false;
+    extruder_->heater = h;
+    auto set = [this](GCodeCommand &g, std::string *e, bool wait) {
+        // cmd_M104(): Set Extruder Temperature (and wait: M109)
+        double zero = 0., temp;
+        if (!g.get_float("S", &temp, e, &zero))
+            return false;
+        if (g.has("T")) {
+            int64_t index;
+            if (!g.get_int("T", &index, e))
+                return false;
+            if (index < 0) {
+                *e = "Error on '" + g.get_commandline()
+                     + "': T must have minimum of 0";
+                return false;
+            }
+            if (index) {
+                // extruder<n>: not supported, as not configured
+                if (temp <= 0.)
+                    return true;
+                *e = "Extruder not configured";
+                return false;
+            }
+        }
+        return set_temperature(*extruder_->heater, temp, wait, e);
+    };
+    gcode_.register_command("M104", [set](GCodeCommand &g, std::string *e) {
+        return set(g, e, false);
+    });
+    gcode_.register_command("M109", [set](GCodeCommand &g, std::string *e) {
+        return set(g, e, true);
+    });
     return true;
 }
 
