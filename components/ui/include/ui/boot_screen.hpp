@@ -1,7 +1,11 @@
-// Start-up screen: shown as soon as the display runs, it lists the steps
-// of the start (storage, microSD, WiFi, printer.cfg, MCU, Klippy) with
-// their state, over the printer's screen until Klippy is ready.  When a
-// step fails it stays (tap or press to close).
+// Start-up screen: shown as soon as the display runs, over the printer's
+// screen until Klippy is ready, while the start goes on in klippy_task.
+// A splash: the "Pochitron2" logo (the business card's title,
+// splash_logo.c from tools/make_splash_logo.py), ESP32Klipper's version
+// (git describe) and the step in progress.  When a step fails, or the
+// WiFi reset button is held, it shows the list of the steps (storage,
+// microSD, WiFi, printer.cfg, MCU, Klippy) with their state instead, and
+// stays (tap or press to close).
 //
 // step() / finish() / post() may be called from any task; the rest only
 // from the LVGL task.

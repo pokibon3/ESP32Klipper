@@ -338,7 +338,8 @@ main(int argc, char **argv)
     kl::boot::step("WiFi", "192.168.1.220", kl::boot::OK);
     kl::boot::step("printer.cfg", "loaded", kl::boot::OK);
     kl::boot::step("MCU", "connecting uart:1:2:1", kl::boot::PENDING);
-    render();
+    for (int i = 0; i < 4; i++) // the splash's animations
+        render();
     write_png(out + "/0_boot.png");
     kl::boot::step("MCU", "No response from MCU (uart:1:2:1)",
                    kl::boot::FAIL);
