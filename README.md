@@ -302,8 +302,9 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 
 SKR Pico には Klipper 本家の MCU ファームを無改造で書き込みます。ビルド済みの `klipper.uf2` を [Releases](https://github.com/pokibon3/ESP32Klipper/releases/tag/skr-pico-klipper-29d4ec2) に置いてあります（UART0 の GPIO1/GPIO0、250000 baud、ブートローダなし）。
 
-1. SKR Pico の BOOT ボタンを押しながらリセットする
+1. SKR Pico の BOOT ピン（2 ピン）にジャンパを挿し、リセットする
 2. PC に現れる `RPI-RP2` ドライブ（Mac は Finder、Windows はエクスプローラー）へ `klipper.uf2` をコピーする。終わるとドライブは自動で消える
+3. BOOT のジャンパを外し、もう一度リセットする
 
 PC とは USB でつなぎます。Mac も Windows も、追加のソフトやドライバは要りません。
 
