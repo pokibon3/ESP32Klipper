@@ -166,15 +166,84 @@ gcode:
 
 ### ビルド済みファームを書き込む（AtomS3R）
 
-AtomS3R 用は、ビルド済みのファームを [Releases（v1.1.1）](https://github.com/pokibon3/ESP32Klipper/releases/tag/v1.1.1) に置いてあります。ESP-IDF は要りません。[esptool](https://github.com/espressif/esptool)（`pip install esptool`）で書き込みます。ほかのボードは次の節の手順でビルドします。
+AtomS3R 用は、Mac か Windows があれば、ビルドせずに書き込めます。ESP-IDF は要りません。ほかのボードは次の節の手順でビルドします。
+
+#### 1. ファイルをダウンロードする
+
+[Releases（v1.1.1）](https://github.com/pokibon3/ESP32Klipper/releases/tag/v1.1.1) の「Assets」から、どちらかを「ダウンロード」フォルダに保存します。
+
+| ファイル | 用途 |
+| --- | --- |
+| `esp32klipper-v1.1.1-atoms3r-full.bin` | **初回用**。ファーム、Mainsail、printer.cfg、G-code の例を全部含む。**本体の WiFi 設定とファイルは消える** |
+| `esp32klipper-v1.1.1-atoms3r-app.bin` | **更新用**。ファームだけ。本体の設定とファイルは残る（すでに AtomS3R 版の ESP32Klipper が入っている本体に使う） |
+
+#### 2. 環境を用意する（最初の 1 回だけ）
+
+必要なのは Python と、書き込みツールの [esptool](https://github.com/espressif/esptool) だけです。
+
+**Mac**（ターミナル）
 
 ```sh
-# 初回：ファーム、Mainsail、printer.cfg、G-code の例を全部書き込む（本体の WiFi 設定とファイルは消える）
-esptool.py --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
-
-# 更新：ファームだけ書き込む（本体の設定とファイルは残る）
-esptool.py --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+xcode-select --install      # Python 3 が入る。「already installed」と出たらそのまま次へ
+python3 -m venv ~/esptool   # esptool 専用の環境を作る
+~/esptool/bin/python -m pip install esptool
 ```
+
+`xcode-select` で画面が出たら、インストールが終わってから次の行に進みます。
+
+**Windows 10 / 11**（PowerShell）
+
+```powershell
+winget install Python.Python.3.13
+```
+
+終わったら PowerShell を開き直して、次を実行します。
+
+```powershell
+py -m pip install esptool
+```
+
+`winget` が使えないときは [python.org](https://www.python.org/downloads/windows/) のインストーラで Python を入れます。USB のドライバは Windows に入っているものを使うので、追加のインストールは要りません。
+
+#### 3. ポートを調べる
+
+AtomS3R を USB ケーブル（充電専用でないもの）でつなぎます。
+
+- **Mac**：`ls /dev/cu.usbmodem*` で出た名前
+- **Windows**：デバイスマネージャーの「ポート (COM と LPT)」にある「USB シリアル デバイス (COM3)」などの番号
+
+複数あるときは、抜き差しして増減するものが AtomS3R です。
+
+#### 4. 書き込む
+
+`/dev/cu.usbmodemXXXX` と `COM3` は、調べたポートに置き換えます。
+
+**Mac**
+
+```sh
+cd ~/Downloads
+# 初回
+~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
+# 更新
+~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+```
+
+**Windows**
+
+```powershell
+cd ~\Downloads
+# 初回
+py -m esptool --chip esp32s3 -p COM3 write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
+# 更新
+py -m esptool --chip esp32s3 -p COM3 write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+```
+
+初回用と更新用では、書き込む位置（`0x0` と `0x10000`）が違います。`Hash of data verified.` と出れば成功です。
+
+- **つながらないとき**：AtomS3R のリセットボタンを、中の緑の LED が光るまで 2 秒ほど長押ししてから離し（書き込みモード）、もう一度実行します。ポートの名前が変わることがあるので、3 をやり直します
+- **画面が変わらないとき**：書き込みの後、リセットボタンを 1 回押します
+
+#### 5. 書き込んだ後
 
 初回は、書き込んだ後に画面の QR コードから WiFi を設定します（下の「WiFi の設定」）。入っている printer.cfg は `config/atoms3r_printer.cfg` です。動かす前に、可動範囲、`rotation_distance`、モータ電流などを自分の機械に合わせて直してください。
 
@@ -234,7 +303,9 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 SKR Pico には Klipper 本家の MCU ファームを無改造で書き込みます。ビルド済みの `klipper.uf2` を [Releases](https://github.com/pokibon3/ESP32Klipper/releases/tag/skr-pico-klipper-29d4ec2) に置いてあります（UART0 の GPIO1/GPIO0、250000 baud、ブートローダなし）。
 
 1. SKR Pico の BOOT ボタンを押しながらリセットする
-2. PC に現れる RPI-RP2 ドライブへ `klipper.uf2` をコピーする
+2. PC に現れる `RPI-RP2` ドライブ（Mac は Finder、Windows はエクスプローラー）へ `klipper.uf2` をコピーする。終わるとドライブは自動で消える
+
+PC とは USB でつなぎます。Mac も Windows も、追加のソフトやドライバは要りません。
 
 自分でビルドするときの設定は [docs/design.md](docs/design.md) の「MCU ファームウェア（SKR Pico）」にあります。
 
