@@ -289,7 +289,7 @@ SKR Pico には Klipper 本家の MCU ファームを無改造で書き込む。
 
 - **ビルド**：arm-none-eabi-gcc が入った Linux、macOS、WSL または Docker で `make` する。Raspberry Pi は不要
 - **ビルド済みファーム**：上の設定（No bootloader）でビルドした `klipper.uf2` と `.config` を [Releases](https://github.com/pokibon3/ESP32Klipper/releases/tag/skr-pico-klipper-29d4ec2) に置いてある（Klipper `29d4ec2`）
-- **初回の書き込み**：SKR Pico の BOOT ボタンを押しながらリセットし、PC に現れる RPI-RP2 ドライブへ `klipper.uf2` をコピーする
+- **初回の書き込み**：SKR Pico の BOOT ピン（2 ピン）にジャンパを挿してリセットし、PC に現れる RPI-RP2 ドライブへ `klipper.uf2` をコピーする。終わったらジャンパを外してリセットする
 - **対応バージョン**：MCU コマンドの引数は Klipper の版で変わることがある（特に原点復帰まわり）。Klipper の最新版に追従する。接続時にデータ辞書のコマンド書式を検証し、未対応の変更があれば内容を示して停止する。Klipper の更新ごとに最新の MCU ファームで接続テストを行う
 - **将来案：本体からの更新**：RP2040 の ROM ブートローダは USB しか使えない。Katapult（旧 CanBoot）を UART 設定で入れておけば、SD 上の `klipper.bin` を CYD・CoreS3 から UART 経由で書き込める
 
