@@ -164,6 +164,20 @@ gcode:
 - Klipper 本家のソース：`git clone --depth 1 https://github.com/Klipper3d/klipper.git third_party/klipper`
 - ESP32-S3 のボードのみ：Mainsail のリリース zip を `build/mainsail` に展開しておく
 
+### ビルド済みファームを書き込む（AtomS3R）
+
+AtomS3R 用は、ビルド済みのファームを [Releases（v1.1.1）](https://github.com/pokibon3/ESP32Klipper/releases/tag/v1.1.1) に置いてあります。ESP-IDF は要りません。[esptool](https://github.com/espressif/esptool)（`pip install esptool`）で書き込みます。ほかのボードは次の節の手順でビルドします。
+
+```sh
+# 初回：ファーム、Mainsail、printer.cfg、G-code の例を全部書き込む（本体の WiFi 設定とファイルは消える）
+esptool.py --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
+
+# 更新：ファームだけ書き込む（本体の設定とファイルは残る）
+esptool.py --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+```
+
+初回は、書き込んだ後に画面の QR コードから WiFi を設定します（下の「WiFi の設定」）。入っている printer.cfg は `config/atoms3r_printer.cfg` です。動かす前に、可動範囲、`rotation_distance`、モータ電流などを自分の機械に合わせて直してください。
+
 ### ビルドと書き込み
 
 最初に内蔵ストレージの中身（Mainsail、printer.cfg、G-code）を作ります。`PLOTTER_FLASH_FS=1` を付けて書き込むと、ファームと一緒に書き込みます（本体のファイルは置き換わります）。2 回目からは `app-flash` でファームだけ書き込みます。
