@@ -216,6 +216,15 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 | `Guition JC3248W535 board` | 画面の向き（90° / 270°）、色の反転 |
 | `M5Stack AtomS3R board` | 画面の種類（自動 / ST7735S / GC9107。製造時期で違い、自動は ID で見分ける）、上下反転、明るさ、長押しの時間 |
 
+### SKR Pico のファーム
+
+SKR Pico には Klipper 本家の MCU ファームを無改造で書き込みます。ビルド済みの `klipper.uf2` を [Releases](https://github.com/pokibon3/ESP32Klipper/releases/tag/skr-pico-klipper-29d4ec2) に置いてあります（UART0 の GPIO1/GPIO0、250000 baud、ブートローダなし）。
+
+1. SKR Pico の BOOT ボタンを押しながらリセットする
+2. PC に現れる RPI-RP2 ドライブへ `klipper.uf2` をコピーする
+
+自分でビルドするときの設定は [docs/design.md](docs/design.md) の「MCU ファームウェア（SKR Pico）」にあります。
+
 ### printer.cfg
 
 `config/skr_pico_corexy_penplotter.cfg` が SKR Pico + CoreXY ペンプロッタの例です。`[mcu] serial` は `uart:<UART 番号>:<TX の GPIO>:<RX の GPIO>` で書きます（例：CYD は `uart:2:27:22`）。
