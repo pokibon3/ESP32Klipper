@@ -48,16 +48,16 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 | 待機中 | 状態を 10 秒表示 | — |
 | シャットダウン | — | 再起動（`FIRMWARE_RESTART`） |
 
-**印刷ボタン（G7・G8）**：G7 と G8 に、GND との間でボタンをつなぎます（内部でプルアップ）。待機中に 1 秒長押しすると、printer.cfg でそのボタンに割り当てたファイルを印刷します。押している間は画面下のバーが伸びます。待機中の画面の下の行に、割り当て（`G7: card_opt  G8: card_opt_mama`）を出します。
+**印刷ボタン（G7・G8）**：G7 と G8 に、GND との間でボタンをつなぎます（内部でプルアップ）。待機中に 1 秒長押しすると、printer.cfg でそのボタンに割り当てたファイルを印刷します。押している間は画面下のバーが伸びます。待機中の画面の下の行に、割り当て（`G7: akbrobot_card  G8: square`）を出します。
 
 ```
 [gcode_macro _BUTTON]
-variable_g7_file: "card_opt.gcode"
-variable_g8_file: "card_opt_mama.gcode"
+variable_g7_file: "akbrobot_card.gcode"
+variable_g8_file: "square.gcode"
 gcode:
 ```
 
-`card_opt.gcode` と `card_opt_mama.gcode` は [pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/` にあります（本体には入れておく）。`""` にすると、そのボタンでは印刷しません。動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=g7_file VALUE='"name.gcode"'` で変えることもできます。画面のボタンの長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
+既定の `akbrobot_card.gcode` と `square.gcode` は、ストレージのイメージ（初回用のファイル）に入っているので、書き込んだ直後から使えます。ほかのファイル（[pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/` にある名刺の `card_opt.gcode` など）にするときは、本体にアップロードしてから、ここのファイル名を書き換えます。`""` にすると、そのボタンでは印刷しません。動かしている間に `SET_GCODE_VARIABLE MACRO=_BUTTON VARIABLE=g7_file VALUE='"name.gcode"'` で変えることもできます。画面のボタンの長押しの時間は `M5Stack AtomS3R board → Button hold time` で変えられます。
 
 ### Mainsail（ESP32-S3 のボード）
 
@@ -268,8 +268,8 @@ idf.py -B ../../build/plotter_jc3248 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;s
 idf.py -B ../../build/plotter_jc3248 menuconfig   # WiFi
 PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_jc3248 -p /dev/cu.usbmodemXXXX flash
 
-# AtomS3R（Flash 8MB 用）。ボタンで印刷するファイル（既定は card_opt.gcode と card_opt_mama.gcode。
-# pochitron2 のリポジトリの gcodes/ にある）は --gcode で入れるか、後で Mainsail からアップロードする
+# AtomS3R（Flash 8MB 用）。ボタンで印刷するファイルの既定（akbrobot_card.gcode と square.gcode）はストレージに入る。
+# ほかの G-code（pochitron2 のリポジトリの gcodes/ にある名刺など）は --gcode で入れるか、後で Mainsail からアップロードする
 python3 tools/make_plotter_fs.py --config <printer.cfg> --gcode <pochitron2>/gcodes/card_opt.gcode --gcode <pochitron2>/gcodes/card_opt_mama.gcode
 cd apps/plotter
 idf.py -B ../../build/plotter_atoms3r -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r" set-target esp32s3
