@@ -1,0 +1,10 @@
+# ESP32-S3-LCD2.8: the ESP32_LCD base board (ESP32-S3-WROOM-1-N16R8: 16 MB
+# flash, 8 MB octal PSRAM) with a 2.8" 320x240 MSP2807 module (ILI9341,
+# XPT2046 touch, microSD):
+#   idf.py -B ../../build/plotter_lcd28 \
+#     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.lcd28" \
+#     set-target esp32s3 build
+# With the simulated MCU on the USB port, add sdkconfig.sim at the end.
+CONFIG_PLOTTER_BOARD_LCD28=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y

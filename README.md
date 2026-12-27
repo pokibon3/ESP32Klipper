@@ -1,8 +1,8 @@
 # ESP32Klipper
 
-> **開発中です。** 実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけです。この組み合わせで、ペンプロッタ（pochitron2）に名刺の G-code などを描けています。CYD、CoreS3、JC3248W535 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
+> **開発中です。** 実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけです。この組み合わせで、ペンプロッタ（pochitron2）に名刺の G-code などを描けています。CYD、CoreS3、JC3248W535、ESP32-S3-LCD2.8 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
 
-Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。3D プリンタへの対応も進めています（計画は [docs/design.md](docs/design.md) の 14 章）。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
+Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。3D プリンタへの対応も進めています（計画は [docs/design.md](docs/design.md) の 14 章）。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R、ESP32-S3-LCD2.8（自作の ESP32_LCD ボード）のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
 
 開発の経緯と試験結果は [docs/development.md](docs/development.md)、設計は [docs/design.md](docs/design.md) にあります。
 
@@ -10,24 +10,24 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 
 ### ボードごとの違い
 
-| | CYD（ESP32-2432S028R） | M5Stack CoreS3 | Guition JC3248W535 | M5Stack AtomS3R |
-| --- | --- | --- | --- | --- |
-| CPU・メモリ | ESP32、PSRAM なし、Flash 4MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 8MB |
-| 本体の画面 | 2.8" 320×240 タッチ | 2.0" 320×240 タッチ | 3.5" 480×320 タッチ | 0.85" 128×128、ボタン 1 個（タッチなし） |
-| 本体での操作 | タッチ画面の UI | タッチ画面の UI | タッチ画面の UI（大きい画面用の配置） | 状態の表示とボタン（下の表） |
-| WiFi・Mainsail・Moonraker 互換 API | **なし** | あり | あり | あり |
-| 本体での WiFi の設定 | なし | System → WiFi、QR コード | System → WiFi、QR コード | QR コード（設定用アクセスポイント） |
-| microSD（printer.cfg と G-code） | あり | あり | あり | **なし** |
-| カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージだけ（Mainsail から書き換え可） |
-| ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 |
-| MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） |
-| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** |
+| | CYD（ESP32-2432S028R） | M5Stack CoreS3 | Guition JC3248W535 | M5Stack AtomS3R | ESP32-S3-LCD2.8（自作の ESP32_LCD） |
+| --- | --- | --- | --- | --- | --- |
+| CPU・メモリ | ESP32、PSRAM なし、Flash 4MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 16MB | ESP32-S3、PSRAM 8MB、Flash 8MB | ESP32-S3、PSRAM 8MB、Flash 16MB |
+| 本体の画面 | 2.8" 320×240 タッチ | 2.0" 320×240 タッチ | 3.5" 480×320 タッチ | 0.85" 128×128、ボタン 1 個（タッチなし） | 2.8" 320×240 タッチ（MSP2807） |
+| 本体での操作 | タッチ画面の UI | タッチ画面の UI | タッチ画面の UI（大きい画面用の配置） | 状態の表示とボタン（下の表） | タッチ画面の UI |
+| WiFi・Mainsail・Moonraker 互換 API | **なし** | あり | あり | あり | あり |
+| 本体での WiFi の設定 | なし | System → WiFi、QR コード | System → WiFi、QR コード | QR コード（設定用アクセスポイント） | System → WiFi、QR コード |
+| microSD（printer.cfg と G-code） | あり | あり | あり | **なし** | あり |
+| カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージだけ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） |
+| ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 | 1.0 秒 |
+| MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） | UART（Grove J5：TX=IO15、RX=IO16） |
+| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** | 起動、microSD の認識、仮想 MCU で印刷（内蔵ストレージから） |
 
 ### 起動画面
 
 電源を入れるとすぐ、「Pochitron2」のロゴ（pochitron2 の名刺と同じ書体）、ESP32Klipper のバージョン（`git describe`）、いま進めている手順を出します。その間に、裏でストレージ、WiFi、printer.cfg、MCU、Klippy の順に起動を進め、準備ができるとフェードアウトします。どこかの手順で失敗すると、手順ごとの状態の一覧に切り替わり、画面に残ります（タップかボタンで閉じる）。
 
-### タッチ画面（CYD、CoreS3、JC3248W535）
+### タッチ画面（CYD、CoreS3、JC3248W535、ESP32-S3-LCD2.8）
 
 5 つのタブがあります。JC3248W535 は 480×320 の画面に合わせて、文字とボタンを大きくした配置になります。
 
@@ -267,6 +267,13 @@ idf.py -B ../../build/plotter_jc3248 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;s
 idf.py -B ../../build/plotter_jc3248 menuconfig   # WiFi
 PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_jc3248 -p /dev/cu.usbmodemXXXX flash
 
+# ESP32-S3-LCD2.8（自作の ESP32_LCD ボード＋MSP2807。ボードの設定 sdkconfig.lcd28 を足す）
+python3 tools/make_plotter_fs.py --config config/lcd28_printer.cfg
+cd apps/plotter
+idf.py -B ../../build/plotter_lcd28 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.lcd28" set-target esp32s3
+idf.py -B ../../build/plotter_lcd28 menuconfig    # WiFi
+PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_lcd28 -p /dev/cu.usbmodemXXXX flash
+
 # AtomS3R（Flash 8MB 用）。ボタンで印刷するファイルの既定（akbrobot_card.gcode と square.gcode）はストレージに入る。
 # ほかの G-code（pochitron2 のリポジトリの gcodes/ にある名刺など）は --gcode で入れるか、後で Mainsail からアップロードする
 python3 tools/make_plotter_fs.py --config <printer.cfg> --gcode <pochitron2>/gcodes/card_opt.gcode --gcode <pochitron2>/gcodes/card_opt_mama.gcode
@@ -296,6 +303,7 @@ menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボー
 | --- | --- |
 | `CYD board (ESP32-2432S028R)` | 画面の種類（ILI9341 / ST7789）、向き、タッチの補正 |
 | `Guition JC3248W535 board` | 画面の向き（90° / 270°）、色の反転 |
+| `ESP32-S3-LCD2.8 board` | 上下反転、色、SPI の速さ、タッチの補正 |
 | `M5Stack AtomS3R board` | 画面の種類（自動 / ST7735S / GC9107。製造時期で違い、自動は ID で見分ける）、上下反転、明るさ、長押しの時間 |
 
 ### SKR Pico のファーム
@@ -324,7 +332,7 @@ PC とは USB でつなぎます。Mac も Windows も、追加のソフトや�
 | カードの一番上の `printer.cfg` | 内蔵の printer.cfg の代わりに使う |
 | `/gcodes`（無ければ一番上） | 印刷する G-code |
 
-カードが無ければ内蔵ストレージを使います。CoreS3 と JC3248W535 では Mainsail からのアップロードと設定の編集もカードに入ります。AtomS3R にはカードが無いので、いつも内蔵ストレージ（約 5.7MB。Mainsail が約 2.8MB を使い、残りが G-code と設定）を使います。
+カードが無ければ内蔵ストレージを使います。CoreS3、JC3248W535、ESP32-S3-LCD2.8 では Mainsail からのアップロードと設定の編集もカードに入ります。AtomS3R にはカードが無いので、いつも内蔵ストレージ（約 5.7MB。Mainsail が約 2.8MB を使い、残りが G-code と設定）を使います。
 
 ### WiFi の設定（ESP32-S3 のボード）
 
@@ -332,7 +340,7 @@ PC とは USB でつなぎます。Mac も Windows も、追加のソフトや�
 
 **スマホで設定（QR コード）**
 
-1. WiFi につながらないと、本体が設定用アクセスポイント `ESP32Klipper-XXXX` を開き、画面に QR コードを出す（CoreS3 と JC3248W535 は自動で開くページ、AtomS3R は顔の代わり）
+1. WiFi につながらないと、本体が設定用アクセスポイント `ESP32Klipper-XXXX` を開き、画面に QR コードを出す（CoreS3、JC3248W535、ESP32-S3-LCD2.8 は自動で開くページ、AtomS3R は顔の代わり）
 2. スマホのカメラで QR コードを読むと、そのアクセスポイントにつながる
 3. つながると設定ページ（`http://192.168.4.1/wifi`）が自動で開く（キャプティブポータル、iPhone で確認）。開かないときは画面が 2 つ目の QR コード（設定ページの URL）に変わるので、それを読む
 4. 一覧から WiFi を選んでパスワードを入れる。つながると 1 分後にアクセスポイントは閉じる（開いたままにもできる。下記）
@@ -345,7 +353,7 @@ PC とは USB でつなぎます。Mac も Windows も、追加のソフトや�
 
 | 方法 | 手順 |
 | --- | --- |
-| 画面（CoreS3、JC3248W535） | System → WiFi → 一覧から選び、画面のキーボードでパスワードを入力。**QR** ボタンで QR コードのページ |
+| 画面（CoreS3、JC3248W535、ESP32-S3-LCD2.8） | System → WiFi → 一覧から選び、画面のキーボードでパスワードを入力。**QR** ボタンで QR コードのページ |
 | ブラウザ（接続中） | `http://<IP>/wifi` |
 
 **WiFi 設定のリセット**
@@ -385,7 +393,7 @@ Klipper 本家の MCU コードを Mac 上で動かす「仮想 MCU」を相手�
    PLOTTER_FLASH_FS=1 idf.py -B ../../build/plotter_s3_sim -p /dev/cu.usbmodemXXXX flash
    cd ../..
    ```
-   CYD は `build/plotter_cyd_sim`、`set-target esp32` で同じようにします。JC3248W535 と AtomS3R はボードの設定の後に足します（例：`SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r;sdkconfig.sim"`）。
+   CYD は `build/plotter_cyd_sim`、`set-target esp32` で同じようにします。JC3248W535、ESP32-S3-LCD2.8、AtomS3R はボードの設定の後に足します（例：`SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.atoms3r;sdkconfig.sim"`）。
 3. 中継を起動する（本体をリセットしてからつなぐ）
    ```sh
    python3 tools/sim_bridge.py /dev/cu.usbmodemXXXX --log build/plotter_s3_result.txt --timeout 7200 --trace build/sim_trace.bin
@@ -425,7 +433,7 @@ python3 tools/plot_view.py build/sim_trace.bin --cfg <printer.cfg> --png build/p
 | `components/mcu_link/` | MCU との通信（本家の `serialqueue.c` + C++ 移植） |
 | `components/moonraker/` | Moonraker 互換 API |
 | `components/ui/` | タッチ画面の UI と AtomS3R の小さい画面（LVGL 8.4） |
-| `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
+| `components/cyd_board/`、`components/cores3_board/`、`components/jc3248_board/`、`components/lcd28_board/`、`components/atoms3r_board/` | 各ボードの画面・タッチ・ボタン・SD |
 | `config/` | printer.cfg の例（SKR Pico + CoreXY、Fraxinus0pen ペンプロッタ） |
 | `gcodes/` | G-code の例（`square`、`circle_test`、`spiral_20mm`、`akbrobot_card`。ストレージに入れる例はこの中から）。pochitron2 用の G-code（名刺、クリスマスカード、3DBenchy など）と、それを作るスクリプトは [pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/`、`tools/card/` |
 | `tools/` | 仮想 MCU、中継、描画ビューア、ストレージ作成 |

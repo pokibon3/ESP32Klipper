@@ -68,6 +68,12 @@ menu "Plotter"
             help
                 The board of the kiwiSDR client.  Build with
                 sdkconfig.jc3248 (octal PSRAM): see that file.
+        config PLOTTER_BOARD_LCD28
+            bool "ESP32-S3-LCD2.8 (ESP32_LCD board, 320x240, octal PSRAM)"
+            help
+                The ESP32_LCD base board (ESP32-S3-WROOM-1-N16R8) with a
+                2.8 inch MSP2807 module.  Build with sdkconfig.lcd28
+                (octal PSRAM): see that file.
         config PLOTTER_BOARD_ATOMS3R
             bool "M5Stack AtomS3R (128x128 status screen + button)"
             help
@@ -99,9 +105,16 @@ menu "Plotter"
         help
             Like the CoreS3 card (SPI3: CS 10, MOSI 11, SCK 12, MISO 13).
             The touch screen is always on with this board.
+    config PLOTTER_LCD28_SD
+        bool "ESP32-S3-LCD2.8 microSD card"
+        depends on PLOTTER_BOARD_LCD28
+        default y
+        help
+            Like the CoreS3 card (SPI3: SCK 4, MISO 5, MOSI 6, CS 7).
+            The touch screen is always on with this board.
     config PLOTTER_SD_MHZ
         int "microSD SPI clock (MHz)"
-        depends on PLOTTER_CYD || PLOTTER_CORES3_SD || PLOTTER_JC3248_SD
+        depends on PLOTTER_CYD || PLOTTER_CORES3_SD || PLOTTER_JC3248_SD || PLOTTER_LCD28_SD
         default 20
     config PLOTTER_MCU_PORT
         string "MCU serial port (empty = [mcu] serial of printer.cfg)"

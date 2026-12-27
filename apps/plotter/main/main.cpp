@@ -8,6 +8,8 @@
 //     the card, like the CYD (Mainsail uploads go there too)
 //   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
 //     screen and its microSD card (PLOTTER_JC3248_SD)
+//   - ESP32-S3-LCD2.8 (PLOTTER_BOARD_LCD28): as the CoreS3, on the
+//     ESP32_LCD board with its microSD card (PLOTTER_LCD28_SD)
 //   - AtomS3R (PLOTTER_BOARD_ATOMS3R): Mainsail, a 128x128 status screen
 //     and the button (pause / resume, hold: cancel); keys on G7 / G8
 //     (held 1 s: print the file printer.cfg gives them)
@@ -59,6 +61,10 @@ namespace board = cyd;
 #elif CONFIG_PLOTTER_BOARD_JC3248
 #include "jc3248_board/jc3248_display.hpp"
 namespace board = jc3248;
+#elif CONFIG_PLOTTER_BOARD_LCD28
+#include "lcd28_board/lcd28_display.hpp"
+#include "lcd28_board/lcd28_sd.hpp"
+namespace board = lcd28;
 #elif CONFIG_PLOTTER_BOARD_ATOMS3R
 #include "atoms3r_board/atoms3r_display.hpp"
 #include "ui/mini_ui.hpp"
@@ -70,11 +76,13 @@ namespace board = cores3;
 #if CONFIG_PLOTTER_CORES3_SD
 #include "cores3_board/cores3_display.hpp"
 #endif
-#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD || CONFIG_PLOTTER_JC3248_SD
+#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD \
+    || CONFIG_PLOTTER_JC3248_SD || CONFIG_PLOTTER_LCD28_SD
 #define PLOTTER_SD 1
 #endif
 #if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN \
-    || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_ATOMS3R
+    || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_LCD28 \
+    || CONFIG_PLOTTER_BOARD_ATOMS3R
 #define PLOTTER_SCREEN 1
 #include "ui/boot_screen.hpp"
 #include "ui/plotter_ui.hpp"
@@ -147,6 +155,13 @@ static bool
 mount_sd()
 {
     return jc3248::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
+}
+#elif CONFIG_PLOTTER_LCD28_SD
+// microSD card on SPI3 (lcd28_board)
+static bool
+mount_sd()
+{
+    return lcd28::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
 }
 #elif CONFIG_PLOTTER_CYD
 // microSD card on SPI3 (cyd_board)
@@ -268,6 +283,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         l.push_back("Board: CYD (ESP32), screen + microSD");
 #elif CONFIG_PLOTTER_BOARD_JC3248
         l.push_back("Board: JC3248W535 (ESP32-S3)");
+#elif CONFIG_PLOTTER_BOARD_LCD28
+        l.push_back("Board: ESP32-S3-LCD2.8 (ESP32-S3)");
 #elif CONFIG_PLOTTER_BOARD_ATOMS3R
         l.push_back("Board: AtomS3R (ESP32-S3)");
 #else

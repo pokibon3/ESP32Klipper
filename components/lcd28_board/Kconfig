@@ -1,0 +1,38 @@
+menu "ESP32-S3-LCD2.8 board"
+    config LCD28_LCD_PCLK_MHZ
+        int "Display SPI clock (MHz)"
+        default 40
+    config LCD28_ROTATE_180
+        bool "Turn the screen over (180 degrees)"
+        default n
+        help
+            Off: the same way up as the board's test firmware
+            (ESP32_LCD/firmware/lcd_test).  The touch follows.
+    config LCD28_LCD_RGB
+        bool "Swap red and blue"
+        default n
+    config LCD28_LCD_INVERT
+        bool "Invert display colors"
+        default n
+    config LCD28_TOUCH_X_MIN
+        int "Touch: raw value at the left edge"
+        default 383
+        help
+            The four edges are for the screen that is not turned over.  An
+            axis that runs the other way has its larger value first.  "Show
+            a dot where the screen is touched" prints the raw values.
+    config LCD28_TOUCH_X_MAX
+        int "Touch: raw value at the right edge"
+        default 3858
+    config LCD28_TOUCH_Y_MIN
+        int "Touch: raw value at the top edge"
+        default 313
+    config LCD28_TOUCH_Y_MAX
+        int "Touch: raw value at the bottom edge"
+        default 3665
+    config LCD28_TOUCH_SHOW
+        bool "Show a dot where the screen is touched (calibration check)"
+        default n
+        help
+            Also prints the raw values and the position on the console.
+endmenu
