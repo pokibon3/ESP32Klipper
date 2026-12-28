@@ -151,7 +151,7 @@ CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料�
 
 どちらも SKR Pico とは UART で接続し、ピンは printer.cfg の `[mcu] serial` で指定する。JC3248W535 の配線（使う端子）は未定。
 
-**ESP32-S3-LCD2.8（2026-12-28 追加）**：自作の ESP32_LCD ボード（ESP32-S3-WROOM-1-N16R8、PSRAM 8MB オクタル、Flash 16MB）に 2.8" の MSP2807（ILI9341 320×240、XPT2046 タッチ、microSD）を重ねたもの。ドライバ `components/lcd28_board` は ESP32KlipperRemocon のリモコンで実機確認済みのものを移した。画面は SPI2（SCLK 12、MOSI 11、CS 10、DC 39、RST 38、バックライト 13）、タッチはソフトウェア SPI（CLK 14、DIN 47、DO 48、CS 21、IRQ 1）、microSD は SPI3（SCK 4、MISO 5、MOSI 6、CS 7）。ビルド設定は `sdkconfig.lcd28`。SKR Pico とは Grove J5 でつなぐ（`serial: uart:1:15:16`。1 番 IO16＝RX、2 番 IO15＝TX で、AtomS3R の Grove と同じ並び。5V はつながない）。2026-12-28 に仮想 MCU で、原点復帰と `akbrobot_card.gcode`（806 ストローク、約 2 分 20 秒）の完走を確認した（内蔵ストレージから、設定用アクセスポイントを開いた状態）。SKR Pico の実機、microSD からの印刷、Mainsail は未確認。
+**ESP32-S3-LCD2.8（2026-12-28 追加）**：自作の ESP32_LCD ボード（ESP32-S3-WROOM-1-N16R8、PSRAM 8MB オクタル、Flash 16MB）に 2.8" の MSP2807（ILI9341 320×240、XPT2046 タッチ、標準サイズの SD カードスロット）を重ねたもの。ドライバ `components/lcd28_board` は ESP32KlipperRemocon のリモコンで実機確認済みのものを移した。画面は SPI2（SCLK 12、MOSI 11、CS 10、DC 39、RST 38、バックライト 13）、タッチはソフトウェア SPI（CLK 14、DIN 47、DO 48、CS 21、IRQ 1）、SD カード は SPI3（SCK 4、MISO 5、MOSI 6、CS 7）。ビルド設定は `sdkconfig.lcd28`。SKR Pico とは Grove J5 でつなぐ（`serial: uart:1:15:16`。1 番 IO16＝RX、2 番 IO15＝TX で、AtomS3R の Grove と同じ並び。5V はつながない）。2026-12-28 に仮想 MCU で、原点復帰と `akbrobot_card.gcode`（806 ストローク、約 2 分 20 秒）の完走を確認した（内蔵ストレージから、設定用アクセスポイントを開いた状態）。同日、SKR Pico の実機（pochitron2）で `akbrobot_card.gcode` を描き、画面・タッチ・WiFi の接続も確認した（写真は `img/`）。WiFi 接続中の System タブの内部 RAM の空きは 17KB（最低 12KB）と少ない。Mainsail は未確認。
 
 **AtomS3R の配線**（Grove 端子の G1・G2 を UART1 に割り当てる。`serial: uart:1:2:1`）
 

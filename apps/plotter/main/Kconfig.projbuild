@@ -106,14 +106,14 @@ menu "Plotter"
             Like the CoreS3 card (SPI3: CS 10, MOSI 11, SCK 12, MISO 13).
             The touch screen is always on with this board.
     config PLOTTER_LCD28_SD
-        bool "ESP32-S3-LCD2.8 microSD card"
+        bool "ESP32-S3-LCD2.8 SD card"
         depends on PLOTTER_BOARD_LCD28
         default y
         help
             Like the CoreS3 card (SPI3: SCK 4, MISO 5, MOSI 6, CS 7).
             The touch screen is always on with this board.
     config PLOTTER_SD_MHZ
-        int "microSD SPI clock (MHz)"
+        int "SD card SPI clock (MHz)"
         depends on PLOTTER_CYD || PLOTTER_CORES3_SD || PLOTTER_JC3248_SD || PLOTTER_LCD28_SD
         default 20
     config PLOTTER_MCU_PORT

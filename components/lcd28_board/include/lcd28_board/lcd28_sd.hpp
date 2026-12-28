@@ -1,4 +1,4 @@
-// microSD slot of the MSP2807 module on the ESP32-S3-LCD2.8 board: SPI3
+// SD card slot (full size) of the MSP2807 module on the ESP32-S3-LCD2.8 board: SPI3
 // (SCK 4, MISO 5, MOSI 6, CS 7).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.

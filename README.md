@@ -1,6 +1,10 @@
 # ESP32Klipper
 
-> **開発中です。** 実機で確かめたのは AtomS3R と SKR Pico の組み合わせだけです。この組み合わせで、ペンプロッタ（pochitron2）に名刺の G-code などを描けています。CYD、CoreS3、JC3248W535、ESP32-S3-LCD2.8 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
+> **開発中です。** SKR Pico の実機と組み合わせて確かめたのは、AtomS3R と ESP32-S3-LCD2.8 です。どちらもペンプロッタ（pochitron2）に名刺の G-code を描けています。CYD、CoreS3、JC3248W535 は、仮想 MCU（Mac 上のプロセス）相手の試験しかしていません。設定項目・API・ファイル構成は予告なく変わります。
+
+<img src="img/1_全体像.jpeg" width="640" alt="ESP32-S3-LCD2.8 でペンプロッタに名刺を描いているところ">
+
+ESP32-S3-LCD2.8（左）から SKR Pico を動かし、pochitron2（右）で名刺を描いているところ
 
 Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に移植した、ペンプロッタ用のコントローラです。3D プリンタへの対応も進めています（計画は [docs/design.md](docs/design.md) の 14 章）。CYD（ESP32-2432S028R）、M5Stack CoreS3、Guition JC3248W535、M5Stack AtomS3R、ESP32-S3-LCD2.8（自作の ESP32_LCD ボード）のどれかが printer.cfg と G-code を読み、Klipper 純正ファームの MCU（SKR Pico など）を UART で動かします。Raspberry Pi は要りません。
 
@@ -17,11 +21,15 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 | 本体での操作 | タッチ画面の UI | タッチ画面の UI | タッチ画面の UI（大きい画面用の配置） | 状態の表示とボタン（下の表） | タッチ画面の UI |
 | WiFi・Mainsail・Moonraker 互換 API | **なし** | あり | あり | あり | あり |
 | 本体での WiFi の設定 | なし | System → WiFi、QR コード | System → WiFi、QR コード | QR コード（設定用アクセスポイント） | System → WiFi、QR コード |
-| microSD（printer.cfg と G-code） | あり | あり | あり | **なし** | あり |
+| SD カード（printer.cfg と G-code） | microSD | microSD | microSD | **なし** | 標準サイズの SD |
 | カードが無いとき | 内蔵ストレージの printer.cfg と G-code | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） | 内蔵ストレージだけ（Mainsail から書き換え可） | 内蔵ストレージ（Mainsail から書き換え可） |
 | ステップの先送り（`buffer_time_high`） | 0.4 秒（メモリに合わせて短く） | 1.0 秒（本家と同じ） | 1.0 秒 | 1.0 秒 | 1.0 秒 |
 | MCU との接続 | UART2（TX=GPIO27、RX=GPIO22） | UART（ピンは printer.cfg の `[mcu] serial` で指定） | UART（同左） | UART（同左） | UART（Grove J5：TX=IO15、RX=IO16） |
-| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** | 起動、microSD の認識、仮想 MCU で印刷（内蔵ストレージから） |
+| 実機での確認 | 画面・タッチ、仮想 MCU で印刷 | 画面・タッチ、WiFi、microSD、Mainsail、仮想 MCU で印刷 | 画面・タッチ、microSD、Mainsail、仮想 MCU で印刷・一時停止 | 画面、ボタン、Mainsail、**SKR Pico の実機で印刷** | 画面・タッチ、WiFi、SD カードの認識、**SKR Pico の実機で印刷** |
+
+<img src="img/6_ESP32_Board.jpeg" width="400" alt="ESP32-S3-LCD2.8 の液晶モジュールとベースボード">
+
+ESP32-S3-LCD2.8：液晶モジュール MSP2807（上。SD カードを挿した状態）と、裏に重ねるベースボード ESP32_LCD（下）。SKR Pico は右端の Grove 端子 J5（UART）につなぐ。写真では基板の小さい文字が正しく読めないので、ピン番号は表と `config/lcd28_printer.cfg` を見てください
 
 ### 起動画面
 
@@ -32,10 +40,18 @@ Klipper のホスト（本家では Raspberry Pi 上の Python）を ESP32 に�
 5 つのタブがあります。JC3248W535 は 480×320 の画面に合わせて、文字とボタンを大きくした配置になります。
 
 - **Status**：状態、ファイル名、進み具合、残り時間。印刷中は速度の増減（M220）、一時停止・再開、中止。終わった後は Reprint で同じファイルをもう一度印刷
-- **Files**：ファイルを選んで印刷。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（ESP32KlipperRemocon の JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
+- **Files**：ファイルを選んで印刷。一番上の行に保存先（SD card か Internal＝内蔵ストレージ）とファイル数が出る。フォルダはタップで開く（一番上の `..` で戻る）。リモコン（ESP32KlipperRemocon の JC3248W535、ESP32-2432S032C）では、ファイルをタップするとメニュー（印刷・コピー・削除）が出る
 - **Move**：XY の移動（移動量を選ぶ）、原点復帰、ペンの上げ下げ、モータ OFF
 - **Macros**：`[gcode_macro]` を実行（`_` で始まるものと PAUSE / RESUME / CANCEL_PRINT は出さない）
 - **System**：状態、メモリ、IP アドレス、E-stop（M112）、Restart（MCU と本体を再起動）。ESP32-S3 のボードは WiFi の設定も
+
+| Status（印刷中） | Files |
+| --- | --- |
+| <img src="img/2_Status.jpeg" width="400" alt="Status タブ"> | <img src="img/3_Files.jpeg" width="400" alt="Files タブ"> |
+| **Move** | **System** |
+| <img src="img/4_Move.jpeg" width="400" alt="Move タブ"> | <img src="img/5_System.jpeg" width="400" alt="System タブ"> |
+
+写真は ESP32-S3-LCD2.8。Files の写真は、保存先の表示（SD card / Internal）を足す前のものです。
 
 ### AtomS3R の画面とボタン
 
@@ -325,7 +341,7 @@ PC とは USB でつなぎます。Mac も Windows も、追加のソフトや�
 
 `config/skr_pico_corexy_penplotter.cfg` が SKR Pico + CoreXY ペンプロッタの例です。`[mcu] serial` は `uart:<UART 番号>:<TX の GPIO>:<RX の GPIO>` で書きます（例：CYD は `uart:2:27:22`）。
 
-### microSD カード
+### SD カード
 
 | 置き場所 | 内容 |
 | --- | --- |

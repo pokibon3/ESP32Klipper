@@ -17,7 +17,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | 場所 | 内容 |
 | --- | --- |
 | `/data/config/printer.cfg` | 内蔵ストレージ（FAT）。通常はここを読みます |
-| microSD の一番上の `printer.cfg` | microSD のあるボード（CYD、CoreS3、JC3248W535、ESP32-S3-LCD2.8）で、カードにこのファイルがあれば内蔵のものの代わりに使います |
+| SD カードの一番上の `printer.cfg` | SD カードのあるボード（microSD：CYD、CoreS3、JC3248W535、標準サイズの SD：ESP32-S3-LCD2.8）で、カードにこのファイルがあれば内蔵のものの代わりに使います |
 | ファームに組み込みの見本 | どちらにも無いときは `config/skr_pico_corexy_penplotter.cfg` の内容を使い、`/data/config/printer.cfg` に書き出します |
 
 - Mainsail の設定エディタ（`config` ルート）で直接編集できます。保存したら `FIRMWARE_RESTART` か `RESTART` で読み直します
@@ -181,7 +181,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 ### 4.10 `[virtual_sdcard]` と `[pause_resume]`
 
-- `[virtual_sdcard]`：`path` は書く必要がありますが、値は使いません。G-code の場所はボードで決まります（内蔵ストレージの `/data/gcodes`、microSD のあるボードはカードの `/gcodes` か一番上）。`on_error_gcode` は読みますが実行しません
+- `[virtual_sdcard]`：`path` は書く必要がありますが、値は使いません。G-code の場所はボードで決まります（内蔵ストレージの `/data/gcodes`、SD カードのあるボードはカードの `/gcodes` か一番上）。`on_error_gcode` は読みますが実行しません
 - `[pause_resume]`：`recover_velocity`（既定 50）
 
 ### 4.11 `[extruder]`

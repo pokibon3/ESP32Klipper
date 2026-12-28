@@ -9,7 +9,7 @@
 //   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
 //     screen and its microSD card (PLOTTER_JC3248_SD)
 //   - ESP32-S3-LCD2.8 (PLOTTER_BOARD_LCD28): as the CoreS3, on the
-//     ESP32_LCD board with its microSD card (PLOTTER_LCD28_SD)
+//     ESP32_LCD board with its SD card (PLOTTER_LCD28_SD)
 //   - AtomS3R (PLOTTER_BOARD_ATOMS3R): Mainsail, a 128x128 status screen
 //     and the button (pause / resume, hold: cancel); keys on G7 / G8
 //     (held 1 s: print the file printer.cfg gives them)
@@ -157,7 +157,7 @@ mount_sd()
     return jc3248::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
 }
 #elif CONFIG_PLOTTER_LCD28_SD
-// microSD card on SPI3 (lcd28_board)
+// SD card on SPI3 (lcd28_board)
 static bool
 mount_sd()
 {
@@ -275,6 +275,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
     static kl::PrinterUiBackend backend(p);
 #endif
     backend.restart_board = restart_board;
+    backend.place = gcode_dir.compare(0, 3, "/sd") == 0
+        ? kl::FilesPlace::SD_CARD : kl::FilesPlace::INTERNAL;
     static std::string files_line = "G-code files: " + gcode_dir;
     backend.info = [] {
         std::vector<std::string> l;
@@ -564,7 +566,7 @@ klippy_task(void *)
     printf("\nESP32Klipper plotter (CYD: screen + microSD)\n");
 #endif
 #if PLOTTER_SD
-    BOOT_STEP("microSD", "reading", PENDING);
+    BOOT_STEP("SD card", "reading", PENDING);
     bool sd = mount_sd();
     if (sd) {
         // G-code files in /gcodes or the card's root; printer.cfg in the
@@ -572,16 +574,16 @@ klippy_task(void *)
         gcode_dir = is_dir("/sd/gcodes") ? "/sd/gcodes" : SD;
         cfg = read_text("/sd/printer.cfg");
         if (!cfg.empty()) {
-            printf("printer.cfg: from the microSD card\n");
+            printf("printer.cfg: from the SD card\n");
             config_dir = SD;
         }
     }
     printf("G-code files: %s\n", gcode_dir.c_str());
     if (sd)
-        BOOT_STEP("microSD", config_dir == SD ? "printer.cfg, G-code"
+        BOOT_STEP("SD card", config_dir == SD ? "printer.cfg, G-code"
                                               : "G-code", OK);
     else
-        BOOT_STEP("microSD", "no card (internal storage)", WARN);
+        BOOT_STEP("SD card", "no card (internal storage)", WARN);
 #endif
 #if CONFIG_PLOTTER_NETWORK
     // Does not wait: the screen comes first (WiFi reset by holding it,

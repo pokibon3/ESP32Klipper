@@ -1,4 +1,4 @@
-// ESP32-S3-LCD2.8 microSD card (see lcd28_sd.hpp).
+// ESP32-S3-LCD2.8 SD card (see lcd28_sd.hpp).
 //
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
@@ -38,11 +38,11 @@ mount_sd(const char *mount, int mhz, int max_files)
     sdmmc_card_t *card;
     esp_err_t e = esp_vfs_fat_sdspi_mount(mount, &host, &dev, &mc, &card);
     if (e != ESP_OK) {
-        printf("microSD: none (%s)\n", esp_err_to_name(e));
+        printf("SD card: none (%s)\n", esp_err_to_name(e));
         spi_bus_free(SPI3_HOST);
         return false;
     }
-    printf("microSD: %s, %llu MB\n", card->cid.name,
+    printf("SD card: %s, %llu MB\n", card->cid.name,
            (unsigned long long)card->csd.capacity * card->csd.sector_size
                / (1024 * 1024));
     return true;
