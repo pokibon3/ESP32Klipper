@@ -151,6 +151,8 @@ CoreS3 の Port C のピン番号と TX/RX の向きは M5Stack の公式資料�
 
 どちらも SKR Pico とは UART で接続し、ピンは printer.cfg の `[mcu] serial` で指定する。JC3248W535 の配線（使う端子）は未定。
 
+**ESP32-S3-LCD2.8（2026-12-28 追加）**：自作の ESP32_LCD ボード（ESP32-S3-WROOM-1-N16R8、PSRAM 8MB オクタル、Flash 16MB）に 2.8" の MSP2807（ILI9341 320×240、XPT2046 タッチ、標準サイズの SD カードスロット）を重ねたもの。ドライバ `components/lcd28_board` は ESP32KlipperRemocon のリモコンで実機確認済みのものを移した。画面は SPI2（SCLK 12、MOSI 11、CS 10、DC 39、RST 38、バックライト 13）、タッチはソフトウェア SPI（CLK 14、DIN 47、DO 48、CS 21、IRQ 1）、SD カード は SPI3（SCK 4、MISO 5、MOSI 6、CS 7）。ビルド設定は `sdkconfig.lcd28`。SKR Pico とは Grove J5 でつなぐ（`serial: uart:1:15:16`。1 番 IO16＝RX、2 番 IO15＝TX で、AtomS3R の Grove と同じ並び。5V はつながない）。2026-12-28 に仮想 MCU で、原点復帰と `akbrobot_card.gcode`（806 ストローク、約 2 分 20 秒）の完走を確認した（内蔵ストレージから、設定用アクセスポイントを開いた状態）。同日、SKR Pico の実機（pochitron2）で `akbrobot_card.gcode` を描き、画面・タッチ・WiFi の接続も確認した（写真は `img/`）。このとき System タブの内部 RAM の空きは 17KB（最低 12KB）と少なく、対策した（10 章）。Mainsail は未確認。
+
 **AtomS3R の配線**（Grove 端子の G1・G2 を UART1 に割り当てる。`serial: uart:1:2:1`）
 
 | AtomS3R（Grove） | 方向 | SKR Pico | 備考 |
@@ -932,6 +934,28 @@ CYD と同じ配置（一番上の `printer.cfg`、`/gcodes` か一番上の G-c
 - カードは画面と同じ SPI2（CS 4）。カードの MISO と画面の DC が同じ GPIO35 なので、バスをセマフォで取り合い、カードの通信中だけ GPIO35 を入力に切り替える
 - 既存機の printer.cfg は読み込みに内蔵 RAM を約 70KB 使い、MCU 通信のスレッドが作れずに落ちた。読み込み中だけ PSRAM を優先させて 12KB に減らし、起動後の内蔵 RAM の空きは 48KB → 105KB
 - 起動時の内蔵 RAM の使い道：WiFi 78KB、画面 37KB、HTTP サーバー 29KB、printer.cfg 12KB、SD 3KB
+
+**内部 RAM の対策（2026-12-28、ESP32-S3-LCD2.8）**
+
+実機の System タブで内部 RAM の空きが 17KB（最低 12KB）だったので、使い道を測って減らした。測定は仮想 MCU で `akbrobot_card.gcode` を描く最初の 60 秒間で、Mac から Mainsail に似た負荷（状態の購読 2 接続、ページとファイル一覧の読み込み）をかけた。対策は上から順に足していった。
+
+| 版 | MCU 接続前 | MCU 接続後 | 描画中の最低 | 描画中の平均 |
+| --- | --- | --- | --- | --- |
+| 対策なし | 76.0KB | 28.6KB | 12.8KB | 15.4KB |
+| LVGL のデータを PSRAM へ（`lv_mem_psram.h`） | 93.7KB | 28.7KB | 12.8KB | 15.2KB |
+| MCU のコマンド表を PSRAM へ（`serialhdl.cpp` の `PsramFirst`） | 94.0KB | 49.4KB | 12.9KB | 17.1KB |
+| WiFi の固定受信バッファ 16 → 8 個 | 107.2KB | 62.6KB | 20.8KB | 25.2KB |
+| klippy のスタック 32KB → 20KB（使用は最大 10.3KB） | 119.5KB | 74.9KB | 27.7KB | 32.5KB |
+| WiFi の受信コードを IRAM から外す | 129.2KB | 84.7KB | 32.1KB | 37.7KB |
+| WiFi の残りのコードも IRAM から外す（採用。全部描いて 135.7 秒） | 136.1KB | 91.5KB | 31.7KB | 37.9KB |
+
+（1KB = 1000 バイト）
+
+- 描画中の最低が最初の 2 つで変わらないのは、内部 RAM が足りない間、4KB 以下の確保が PSRAM にあふれていたため。空いた分は、それまであふれていた分で埋まった
+- 描画中の CPU の空きは、対策なし（60 秒間）でコア 0 が 49%、コア 1 が 52%、最後の版（全部）で 44% と 50%。WiFi のタスクは受信コードを外す前が 6%、最後の版が 11%
+- 目標の 40KB には届いていない。次の候補は、serialqueue の送受信の記録（100 件 + 100 件、約 22KB。シャットダウン時の調査用）を減らすこと
+- 設定は `sdkconfig.defaults.esp32s3` にあり、ESP32-S3 の全ボードに効く。実機で動かしたのは ESP32-S3-LCD2.8 だけ（ほかはビルドの確認だけ）
+- 測り方：`sdkconfig.lcd28;sdkconfig.sim;sdkconfig.mem` でビルドし、`tools/sim_bridge.py` でつなぐと、段階ごとの空き、タスクごとのスタックの残りと CPU 負荷が最後に出る（`PLOTTER_MEM_REPORT`）
 
 ## 11. エラー処理・安全
 

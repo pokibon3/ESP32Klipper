@@ -42,11 +42,16 @@ struct WifiQr {
     bool setup = false;
 };
 
+// Where the files of list_files() are (shown on the Files tab)
+enum class FilesPlace { UNKNOWN, INTERNAL, SD_CARD };
+
 class UiBackend {
 public:
     virtual ~UiBackend() = default;
     virtual PrinterSnapshot snapshot() = 0;
     virtual std::vector<std::pair<std::string, size_t>> list_files() = 0;
+    // UNKNOWN: the Files tab does not say where the files are
+    virtual FilesPlace files_place() { return FilesPlace::UNKNOWN; }
     // Queue a G-code script (runs in the klippy task)
     virtual void run_gcode(const std::string &script) = 0;
     // The same with a console note (who started a print)
@@ -140,6 +145,7 @@ public:
                    const std::string &note) override {
         p_.submit_script(script, nullptr, note);
     }
+    FilesPlace files_place() override { return place; }
     std::vector<std::string> list_macros() override;
     void emergency_stop() override;
     bool can_restart() override { return (bool)restart_board; }
@@ -152,6 +158,7 @@ public:
     // Board functions (set by the firmware)
     std::function<void()> restart_board;
     std::function<std::vector<std::string>()> info;
+    FilesPlace place = FilesPlace::UNKNOWN;
 
 protected:
     Printer &p_;

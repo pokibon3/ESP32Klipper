@@ -116,6 +116,8 @@ public:
     kl::PrinterSnapshot s;
     std::vector<std::string> ran;
     kl::PrinterSnapshot snapshot() override { return s; }
+    kl::FilesPlace place = kl::FilesPlace::SD_CARD;
+    kl::FilesPlace files_place() override { return place; }
     std::vector<std::pair<std::string, size_t>> list_files() override {
         return {{"card_opt.gcode", 184320},
                 {"flowers/rose_a4.gcode", 1572864},
@@ -334,7 +336,7 @@ main(int argc, char **argv)
     kl::boot::create();
     kl::boot::step("Storage", "ready", kl::boot::OK);
     if (W > 160)
-        kl::boot::step("microSD", "printer.cfg, G-code", kl::boot::OK);
+        kl::boot::step("SD card", "printer.cfg, G-code", kl::boot::OK);
     kl::boot::step("WiFi", "192.168.1.220", kl::boot::OK);
     kl::boot::step("printer.cfg", "loaded", kl::boot::OK);
     kl::boot::step("MCU", "connecting uart:1:2:1", kl::boot::PENDING);
@@ -405,6 +407,11 @@ main(int argc, char **argv)
     ui.show_tab(kl::PlotterUi::TAB_FILES);
     render();
     write_png(out + "/5_files.png");
+    be.place = kl::FilesPlace::INTERNAL;
+    ui.refresh_files();
+    render();
+    write_png(out + "/5g_files_internal.png");
+    be.place = kl::FilesPlace::SD_CARD;
     ui.open_dir("flowers");
     render();
     write_png(out + "/5b_files_folder.png");

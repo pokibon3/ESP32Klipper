@@ -631,6 +631,11 @@ PlotterUi::refresh_files()
     std::string title = buf;
     if (!cur_dir_.empty())
         title = "/" + cur_dir_.substr(0, cur_dir_.size() - 1) + "  " + title;
+    FilesPlace place = backend_.files_place();
+    if (place == FilesPlace::SD_CARD)
+        title = LV_SYMBOL_SD_CARD " SD card  " + title;
+    else if (place == FilesPlace::INTERNAL)
+        title = LV_SYMBOL_DRIVE " Internal  " + title;
     set_text(w_->file_count, file_job_.empty() ? title.c_str()
                                                 : file_job_.c_str());
 }

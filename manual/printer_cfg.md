@@ -2,7 +2,7 @@
 
 ESP32Klipper（ESP32 で動く Klipper ホスト）の printer.cfg の書き方をまとめた資料です。本家 Klipper の printer.cfg との違い、使えないもの、制限を中心に説明します。
 
-- 対象：ESP32Klipper のプロッタ用ファーム（`apps/plotter`）。AtomS3R、CoreS3、CYD、JC3248W535 のどれにも当てはまります
+- 対象：ESP32Klipper のプロッタ用ファーム（`apps/plotter`）。AtomS3R、CoreS3、CYD、JC3248W535、ESP32-S3-LCD2.8 のどれにも当てはまります
 - MCU：SKR Pico など、本家 Klipper のファームを書いたボード（MCU 側は本家のまま）
 - 記載の基準：2026 年 12 月 17 日時点のソース（`components/klippy/`）
 
@@ -17,7 +17,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | 場所 | 内容 |
 | --- | --- |
 | `/data/config/printer.cfg` | 内蔵ストレージ（FAT）。通常はここを読みます |
-| microSD の一番上の `printer.cfg` | microSD のあるボード（CYD、CoreS3、JC3248W535）で、カードにこのファイルがあれば内蔵のものの代わりに使います |
+| SD カードの一番上の `printer.cfg` | SD カードのあるボード（microSD：CYD、CoreS3、JC3248W535、標準サイズの SD：ESP32-S3-LCD2.8）で、カードにこのファイルがあれば内蔵のものの代わりに使います |
 | ファームに組み込みの見本 | どちらにも無いときは `config/skr_pico_corexy_penplotter.cfg` の内容を使い、`/data/config/printer.cfg` に書き出します |
 
 - Mainsail の設定エディタ（`config` ルート）で直接編集できます。保存したら `FIRMWARE_RESTART` か `RESTART` で読み直します
@@ -30,6 +30,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 | --- | --- |
 | `skr_pico_corexy_penplotter.cfg` | 基本の例（SKR Pico + CoreXY、ソレノイドのペン）。ファームの見本 |
 | `atoms3r_printer.cfg` | AtomS3R（pochitron2）用。説明のコメント付き |
+| `lcd28_printer.cfg` | ESP32-S3-LCD2.8（pochitron2）用。`atoms3r_printer.cfg` と同じ内容で、`serial` が Grove J5 |
 | `atoms3r_printer_device.cfg` | AtomS3R 本体で実際に使っている設定の写し |
 | `fraxinus0pen_penplotter.cfg` | 元にした機体 Fraxinus0pen の本家 Klipper 用の設定 |
 
@@ -97,6 +98,7 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 ```ini
 [mcu]
 serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
+#serial: uart:1:15:16   # ESP32-S3-LCD2.8: Grove J5、UART1 TX=IO15、RX=IO16
 #serial: uart:2:27:22   # CYD: UART2 TX=GPIO27、RX=GPIO22
 #serial: uart:1:17:18   # CoreS3: Port C、UART1 TX=GPIO17、RX=GPIO18
 ```
@@ -179,7 +181,7 @@ serial: uart:1:2:1      # AtomS3R: Grove、UART1 TX=G2、RX=G1
 
 ### 4.10 `[virtual_sdcard]` と `[pause_resume]`
 
-- `[virtual_sdcard]`：`path` は書く必要がありますが、値は使いません。G-code の場所はボードで決まります（内蔵ストレージの `/data/gcodes`、microSD のあるボードはカードの `/gcodes` か一番上）。`on_error_gcode` は読みますが実行しません
+- `[virtual_sdcard]`：`path` は書く必要がありますが、値は使いません。G-code の場所はボードで決まります（内蔵ストレージの `/data/gcodes`、SD カードのあるボードはカードの `/gcodes` か一番上）。`on_error_gcode` は読みますが実行しません
 - `[pause_resume]`：`recover_velocity`（既定 50）
 
 ### 4.11 `[extruder]`

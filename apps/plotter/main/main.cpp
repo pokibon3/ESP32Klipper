@@ -8,6 +8,8 @@
 //     the card, like the CYD (Mainsail uploads go there too)
 //   - JC3248W535 (PLOTTER_BOARD_JC3248): as the CoreS3, with the 480x320
 //     screen and its microSD card (PLOTTER_JC3248_SD)
+//   - ESP32-S3-LCD2.8 (PLOTTER_BOARD_LCD28): as the CoreS3, on the
+//     ESP32_LCD board with its SD card (PLOTTER_LCD28_SD)
 //   - AtomS3R (PLOTTER_BOARD_ATOMS3R): Mainsail, a 128x128 status screen
 //     and the button (pause / resume, hold: cancel); keys on G7 / G8
 //     (held 1 s: print the file printer.cfg gives them)
@@ -59,6 +61,10 @@ namespace board = cyd;
 #elif CONFIG_PLOTTER_BOARD_JC3248
 #include "jc3248_board/jc3248_display.hpp"
 namespace board = jc3248;
+#elif CONFIG_PLOTTER_BOARD_LCD28
+#include "lcd28_board/lcd28_display.hpp"
+#include "lcd28_board/lcd28_sd.hpp"
+namespace board = lcd28;
 #elif CONFIG_PLOTTER_BOARD_ATOMS3R
 #include "atoms3r_board/atoms3r_display.hpp"
 #include "ui/mini_ui.hpp"
@@ -70,15 +76,19 @@ namespace board = cores3;
 #if CONFIG_PLOTTER_CORES3_SD
 #include "cores3_board/cores3_display.hpp"
 #endif
-#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD || CONFIG_PLOTTER_JC3248_SD
+#if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SD \
+    || CONFIG_PLOTTER_JC3248_SD || CONFIG_PLOTTER_LCD28_SD
 #define PLOTTER_SD 1
 #endif
 #if CONFIG_PLOTTER_CYD || CONFIG_PLOTTER_CORES3_SCREEN \
-    || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_ATOMS3R
+    || CONFIG_PLOTTER_BOARD_JC3248 || CONFIG_PLOTTER_BOARD_LCD28 \
+    || CONFIG_PLOTTER_BOARD_ATOMS3R
 #define PLOTTER_SCREEN 1
 #include "ui/boot_screen.hpp"
 #include "ui/plotter_ui.hpp"
 #endif
+
+#include "mem_report.hpp"
 
 extern const char sample_cfg[] asm("_binary_skr_pico_corexy_penplotter_cfg_start");
 
@@ -106,7 +116,9 @@ std::string task_report()
 
 static const char *TAG = "plotter";
 static const char *DATA = "/data";
-static const uint32_t KLIPPY_STACK = 32768;
+// Used at most: ~9 KB (CYD), 10.3 KB (ESP32-S3-LCD2.8, printing a file with
+// macros and G28; tools: sdkconfig.mem)
+static const uint32_t KLIPPY_STACK = 20480;
 
 /****************************************************************
  * Storage
@@ -147,6 +159,13 @@ static bool
 mount_sd()
 {
     return jc3248::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
+}
+#elif CONFIG_PLOTTER_LCD28_SD
+// SD card on SPI3 (lcd28_board)
+static bool
+mount_sd()
+{
+    return lcd28::mount_sd(SD, CONFIG_PLOTTER_SD_MHZ);
 }
 #elif CONFIG_PLOTTER_CYD
 // microSD card on SPI3 (cyd_board)
@@ -260,6 +279,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
     static kl::PrinterUiBackend backend(p);
 #endif
     backend.restart_board = restart_board;
+    backend.place = gcode_dir.compare(0, 3, "/sd") == 0
+        ? kl::FilesPlace::SD_CARD : kl::FilesPlace::INTERNAL;
     static std::string files_line = "G-code files: " + gcode_dir;
     backend.info = [] {
         std::vector<std::string> l;
@@ -268,6 +289,8 @@ start_screen(kl::Printer &p, const std::string &gcode_dir)
         l.push_back("Board: CYD (ESP32), screen + microSD");
 #elif CONFIG_PLOTTER_BOARD_JC3248
         l.push_back("Board: JC3248W535 (ESP32-S3)");
+#elif CONFIG_PLOTTER_BOARD_LCD28
+        l.push_back("Board: ESP32-S3-LCD2.8 (ESP32-S3)");
 #elif CONFIG_PLOTTER_BOARD_ATOMS3R
         l.push_back("Board: AtomS3R (ESP32-S3)");
 #else
@@ -535,6 +558,7 @@ klippy_task(void *)
     start_boot_screen();
 #endif
     BOOT_STEP("Storage", "mounting", PENDING);
+    mem_report::stage("boot");
     bool have_storage = mount_storage();
     if (have_storage)
         BOOT_STEP("Storage", "ready", OK);
@@ -547,7 +571,7 @@ klippy_task(void *)
     printf("\nESP32Klipper plotter (CYD: screen + microSD)\n");
 #endif
 #if PLOTTER_SD
-    BOOT_STEP("microSD", "reading", PENDING);
+    BOOT_STEP("SD card", "reading", PENDING);
     bool sd = mount_sd();
     if (sd) {
         // G-code files in /gcodes or the card's root; printer.cfg in the
@@ -555,22 +579,24 @@ klippy_task(void *)
         gcode_dir = is_dir("/sd/gcodes") ? "/sd/gcodes" : SD;
         cfg = read_text("/sd/printer.cfg");
         if (!cfg.empty()) {
-            printf("printer.cfg: from the microSD card\n");
+            printf("printer.cfg: from the SD card\n");
             config_dir = SD;
         }
     }
     printf("G-code files: %s\n", gcode_dir.c_str());
+    mem_report::stage("storage");
     if (sd)
-        BOOT_STEP("microSD", config_dir == SD ? "printer.cfg, G-code"
+        BOOT_STEP("SD card", config_dir == SD ? "printer.cfg, G-code"
                                               : "G-code", OK);
     else
-        BOOT_STEP("microSD", "no card (internal storage)", WARN);
+        BOOT_STEP("SD card", "no card (internal storage)", WARN);
 #endif
 #if CONFIG_PLOTTER_NETWORK
     // Does not wait: the screen comes first (WiFi reset by holding it,
     // QR codes for the setup)
     BOOT_STEP("WiFi", "starting", PENDING);
     wifi::start();
+    mem_report::stage("wifi");
 #endif
     BOOT_STEP("printer.cfg", "loading", PENDING);
 
@@ -627,6 +653,7 @@ klippy_task(void *)
 #endif
     cfg.clear();
     cfg.shrink_to_fit();
+    mem_report::stage("config");
     if (!cfg_ok) {
         printf("printer.cfg error: %s\n", err.c_str());
         BOOT_STEP("printer.cfg", err, FAIL);
@@ -688,10 +715,12 @@ klippy_task(void *)
     };
     if (!kl::esp_server_start(mr, sc, &err))
         printf("HTTP server: %s\n", err.c_str());
+    mem_report::stage("http");
 #endif
 #if PLOTTER_SCREEN
     start_screen(p, gcode_dir);
     vTaskDelay(pdMS_TO_TICKS(300)); // first screen drawn before the link
+    mem_report::stage("screen");
 #endif
 #if CONFIG_PLOTTER_NETWORK
     // The address in the log before the console may be muted (sim MCU);
@@ -718,6 +747,8 @@ klippy_task(void *)
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
+    mem_report::stage("joined");
+
     if (cfg_ok) {
         if (shares_console) {
             printf("MCU on the console port (%s): console muted\n@@LINK_START@@\n",
@@ -728,6 +759,8 @@ klippy_task(void *)
         BOOT_STEP("MCU", "connecting " + port, PENDING);
         if (p.connect(port, p.mcu_baud(), &err)) {
             BOOT_STEP("MCU", "connected", OK);
+            mem_report::stage("mcu");
+            mem_report::start(p);
             BOOT_STEP("Klippy", "starting", PENDING);
 #if CONFIG_PLOTTER_SIM_HOMING
             kl::install_sim_homing(p);

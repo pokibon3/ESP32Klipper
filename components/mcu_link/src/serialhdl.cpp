@@ -13,6 +13,7 @@
 #include "chelper_api.h"
 
 #ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
 #include "esp_pthread.h"
 #include "sdkconfig.h"
 #endif
@@ -51,6 +52,20 @@ struct ThreadCfgScope {
     }
 };
 #endif
+
+// The MCU's message tables are thousands of small blocks, which malloc()
+// would keep in internal RAM (< SPIRAM_MALLOC_ALWAYSINTERNAL): PSRAM first
+// while they are made (as for printer.cfg in apps/plotter)
+struct PsramFirst {
+#if defined(ESP_PLATFORM) && CONFIG_SPIRAM_USE_MALLOC
+    PsramFirst() { heap_caps_malloc_extmem_enable(0); }
+    ~PsramFirst() {
+        heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+    }
+#else
+    PsramFirst() {}
+#endif
+};
 
 SerialHdl::SerialHdl(const char *name) : name_(name)
 {
@@ -114,7 +129,12 @@ SerialHdl::connect_fd(int fd, std::string *err, double timeout)
         return false;
     }
     MessageParser np;
-    if (!np.process_identify(json, err)) {
+    bool parsed;
+    {
+        PsramFirst psram;
+        parsed = np.process_identify(json, err);
+    }
+    if (!parsed) {
         disconnect();
         return false;
     }
