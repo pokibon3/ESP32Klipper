@@ -132,4 +132,15 @@ menu "Plotter"
     config PLOTTER_SIM_HOMING
         bool "Simulated MCU: trigger the X/Y DIAG pins on G28"
         default n
+    config PLOTTER_MEM_REPORT
+        bool "Simulated MCU: report internal RAM, stacks and CPU load"
+        depends on PLOTTER_SIM_HOMING && PLOTTER_MCU_PORT = "usbjtag"
+        default n
+        help
+            Measures while the PLOTTER_AUTOSTART file prints, then ends the
+            link and prints the report (tools/sim_bridge.py shows it).
+    config PLOTTER_MEM_REPORT_SECONDS
+        int "Measured time (s, 0 = the whole file)"
+        depends on PLOTTER_MEM_REPORT
+        default 60
 endmenu

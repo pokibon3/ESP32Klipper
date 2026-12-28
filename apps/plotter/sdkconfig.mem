@@ -1,0 +1,5 @@
+# Internal RAM, stack and CPU measurement with the simulated MCU, added after
+# the board's file and sdkconfig.sim:
+#   -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.lcd28;sdkconfig.sim;sdkconfig.mem"
+CONFIG_PLOTTER_MEM_REPORT=y
+CONFIG_PLOTTER_AUTOSTART="akbrobot_card.gcode"

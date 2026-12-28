@@ -88,6 +88,8 @@ namespace board = cores3;
 #include "ui/plotter_ui.hpp"
 #endif
 
+#include "mem_report.hpp"
+
 extern const char sample_cfg[] asm("_binary_skr_pico_corexy_penplotter_cfg_start");
 
 namespace kl {
@@ -114,7 +116,9 @@ std::string task_report()
 
 static const char *TAG = "plotter";
 static const char *DATA = "/data";
-static const uint32_t KLIPPY_STACK = 32768;
+// Used at most: ~9 KB (CYD), 10.3 KB (ESP32-S3-LCD2.8, printing a file with
+// macros and G28; tools: sdkconfig.mem)
+static const uint32_t KLIPPY_STACK = 20480;
 
 /****************************************************************
  * Storage
@@ -554,6 +558,7 @@ klippy_task(void *)
     start_boot_screen();
 #endif
     BOOT_STEP("Storage", "mounting", PENDING);
+    mem_report::stage("boot");
     bool have_storage = mount_storage();
     if (have_storage)
         BOOT_STEP("Storage", "ready", OK);
@@ -579,6 +584,7 @@ klippy_task(void *)
         }
     }
     printf("G-code files: %s\n", gcode_dir.c_str());
+    mem_report::stage("storage");
     if (sd)
         BOOT_STEP("SD card", config_dir == SD ? "printer.cfg, G-code"
                                               : "G-code", OK);
@@ -590,6 +596,7 @@ klippy_task(void *)
     // QR codes for the setup)
     BOOT_STEP("WiFi", "starting", PENDING);
     wifi::start();
+    mem_report::stage("wifi");
 #endif
     BOOT_STEP("printer.cfg", "loading", PENDING);
 
@@ -646,6 +653,7 @@ klippy_task(void *)
 #endif
     cfg.clear();
     cfg.shrink_to_fit();
+    mem_report::stage("config");
     if (!cfg_ok) {
         printf("printer.cfg error: %s\n", err.c_str());
         BOOT_STEP("printer.cfg", err, FAIL);
@@ -701,10 +709,12 @@ klippy_task(void *)
     };
     if (!kl::esp_server_start(mr, sc, &err))
         printf("HTTP server: %s\n", err.c_str());
+    mem_report::stage("http");
 #endif
 #if PLOTTER_SCREEN
     start_screen(p, gcode_dir);
     vTaskDelay(pdMS_TO_TICKS(300)); // first screen drawn before the link
+    mem_report::stage("screen");
 #endif
 #if CONFIG_PLOTTER_NETWORK
     // The address in the log before the console may be muted (sim MCU);
@@ -731,6 +741,8 @@ klippy_task(void *)
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
+    mem_report::stage("joined");
+
     if (cfg_ok) {
         if (shares_console) {
             printf("MCU on the console port (%s): console muted\n@@LINK_START@@\n",
@@ -741,6 +753,8 @@ klippy_task(void *)
         BOOT_STEP("MCU", "connecting " + port, PENDING);
         if (p.connect(port, p.mcu_baud(), &err)) {
             BOOT_STEP("MCU", "connected", OK);
+            mem_report::stage("mcu");
+            mem_report::start(p);
             BOOT_STEP("Klippy", "starting", PENDING);
 #if CONFIG_PLOTTER_SIM_HOMING
             kl::install_sim_homing(p);

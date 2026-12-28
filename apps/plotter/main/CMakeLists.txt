@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS main.cpp wifi_setup.cpp
+    SRCS main.cpp wifi_setup.cpp mem_report.cpp
     REQUIRES klippy klippy_lite mcu_link chelper moonraker link_tests
              esp_timer heap log nvs_flash esp_wifi esp_netif esp_event fatfs
              vfs pthread ui cyd_board cores3_board jc3248_board lcd28_board atoms3r_board lvgl sdmmc esp_driver_sdspi
