@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "klippy/files.hpp"
+
 namespace kl {
 
 class ConfigFile;
@@ -91,13 +93,14 @@ public:
     static std::vector<AutoSaveSection> parse_autosave(const std::string &d);
     static const char *autosave_header();
 
-    // Reads an [include] file by path; returns false if missing
-    using IncludeReader = std::function<bool(const std::string &path,
-                                             std::string *data)>;
+    // read_config_file(): a whole file, with "\r\n" as "\n"
+    static bool read_file(FileSystem &fs, const std::string &name,
+                          std::string *out);
 
-    // Parse printer.cfg text.  'filename' is used to resolve includes.
+    // Parse printer.cfg text.  [include] files are read from 'fs',
+    // relative to the directory of 'filename' (none without fs).
     bool load(const std::string &data, const std::string &filename = "",
-              IncludeReader reader = nullptr);
+              FileSystem *fs = nullptr);
 
     bool has_section(const std::string &name) const;
     ConfigSection getsection(const std::string &name);
@@ -126,7 +129,9 @@ public:
 
 private:
     bool parse(const std::string &data, const std::string &filename,
-               IncludeReader &reader, int depth);
+               FileSystem *fs, std::vector<std::string> *visited);
+    bool include(const std::string &spec, const std::string &filename,
+                 FileSystem *fs, std::vector<std::string> *visited);
     std::vector<std::string> order_;
     std::map<std::string, std::map<std::string, std::string>> data_;
     std::map<std::string, std::map<std::string, bool>> accessed_;

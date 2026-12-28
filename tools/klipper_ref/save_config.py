@@ -55,6 +55,9 @@ def main():
     try:
         cfgname = os.path.join(tmp, 'printer.cfg')
         shutil.copy(src, cfgname)
+        # Files for [include]: the directory <printer.cfg>.d as "inc"
+        if os.path.isdir(src + '.d'):
+            shutil.copytree(src + '.d', os.path.join(tmp, 'inc'))
         printer = FakePrinter(cfgname)
         autosave = configfile.ConfigAutoSave(printer)
         regular, auto = autosave.load_main_config()
@@ -75,7 +78,7 @@ def main():
         except CommandError as e:
             print("!! %s" % (e,))
             return 1
-        names = [n for n in os.listdir(tmp) if n != 'printer.cfg']
+        names = [n for n in os.listdir(tmp) if n not in ('printer.cfg', 'inc')]
         print("files: %s" % (sorted(len(n) for n in names),))
         shutil.copy(cfgname, out)
     finally:

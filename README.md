@@ -120,9 +120,11 @@ gcode:
 | | M117/M118、`RESPOND`、`STATUS`、`HELP` | ○ | ○ | 本家と同じく M117・M73・`SET_DISPLAY_TEXT` は `[display_status]`、M118・`RESPOND` は `[respond]` があるときだけ。`ECHO`・M110 も |
 | | `RESTART`、`FIRMWARE_RESTART` | ○ | ○ | |
 | | 非常停止（M112） | ○ | ○ | |
-| | `[exclude_object]` | ○ | × | |
+| | `SET_GCODE_OFFSET`（印刷中の Z の微調整など） | ○ | ○ | |
+| | `[firmware_retraction]`（G10/G11） | ○ | ○ | `SET_RETRACTION`、`GET_RETRACTION` |
+| | `[exclude_object]` | ○ | ○ | 印刷中に 1 つだけ取り消す。Moonraker がファイルに印を足す処理は無いので、スライサーで `EXCLUDE_OBJECT` を出す設定にする |
 | 設定ファイル | printer.cfg | ○ | ○ | 知らないセクションは警告して読み飛ばす（本家はエラー） |
-| | `[include]` | ○ | × | printer.cfg は 1 ファイルにまとめる |
+| | `[include]` | ○ | ○ | `*`・`?`・`[a-z]` も。printer.cfg と同じ場所（内部ストレージか SD カード）から読む |
 | | `SAVE_CONFIG` | ○ | ○ | 本家と同じく printer.cfg の終わりの `#*#` の欄に書き、古いファイルを `printer-日時.cfg` に残して再起動する。ESP32 は時計が合っていない（1970 年から数える）ので、名前がぶつかると `_2` などを付ける |
 | ファイル印刷 | `[virtual_sdcard]`（M20〜M27、`SDCARD_PRINT_FILE`） | ○ | ○ | |
 | | `[pause_resume]`、`[print_stats]`、`CANCEL_PRINT` | ○ | ○ | |
@@ -137,20 +139,21 @@ gcode:
 
 | 区分 | セクション |
 | --- | --- |
-| 使える | `[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[extruder]`、`[heater_bed]`、`[heater_generic …]`、`[temperature_sensor …]`、`[verify_heater …]`、`[thermistor …]`、`[adc_temperature …]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[heater_fan …]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
+| 使える | `[include]`、`[mcu]`、`[printer]`（`corexy`・`cartesian`・`corexz`・`hybrid_corexy`）、`[stepper_x/y/z]`、`[tmc2209 …]`（UART、センサレス原点復帰の `diag_pin` 含む）・`[tmc2208 …]`、`[homing_override]`、`[input_shaper]`、`[firmware_retraction]`、`[exclude_object]`、`[extruder]`、`[heater_bed]`、`[heater_generic …]`、`[temperature_sensor …]`、`[verify_heater …]`、`[thermistor …]`、`[adc_temperature …]`、`[pwm_tool …]`・`[output_pin …]`・`[servo …]`（ペン）、`[fan]`、`[heater_fan …]`、`[gcode_macro …]`、`[virtual_sdcard]`、`[pause_resume]`、`[print_stats]` |
 | 読み飛ばす | 上記以外（`[neopixel]`、`[safe_z_home]`、`[extruder1]`、`[temperature_fan]`、`[bed_mesh]` など）。起動時に「not supported yet」と警告して動き続ける |
-| 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[include]`（printer.cfg は 1 ファイルにまとめる）、`[mcu host]`、複数の MCU |
+| 無いもの | 加速度センサー（`[adxl345]` など）と共振測定、`[mcu host]`、複数の MCU |
 
 **G-code コマンド**
 
 | 区分 | コマンド |
 | --- | --- |
-| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、M221、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`（`[force_move]`）、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
+| 移動 | G0、G1、G4、G28、G90、G91、G92、G20/G21、M82/M83、M400、M204、M220、M221、`SET_GCODE_OFFSET`、`SET_VELOCITY_LIMIT`、`SET_KINEMATIC_POSITION`（`[force_move]`）、G2/G3・G17/G18/G19（`[gcode_arcs]`） |
 | 状態 | M114、M119、`GET_POSITION`、`QUERY_ENDSTOPS` |
 | モータ・ペン・ファン | M18、M84、`SET_STEPPER_ENABLE`、`STEPPER_BUZZ`、`FORCE_MOVE`（`[force_move]`）、`SET_PIN`、`SET_SERVO`、M106、M107（`[fan]`）、`SET_TMC_CURRENT`、`SET_TMC_FIELD`、`INIT_TMC`、`DUMP_TMC` |
 | ファイル実行 | M20、M21、M23〜M27、`SDCARD_PRINT_FILE`、`SDCARD_RESET_FILE`、`PAUSE`、`RESUME`、`CANCEL_PRINT`、`CLEAR_PAUSE`、`SET_PRINT_STATS_INFO` |
 | マクロ | `[gcode_macro]` の命令、`SET_GCODE_VARIABLE`、`SAVE_GCODE_STATE`、`RESTORE_GCODE_STATE`、`rename_existing` |
 | メッセージ・状態 | M117、M73、`SET_DISPLAY_TEXT`（`[display_status]`）、M118、`RESPOND`（`[respond]`）、`STATUS`、`HELP`、`ECHO`、M110 |
+| スライサー | G10、G11、`SET_RETRACTION`、`GET_RETRACTION`（`[firmware_retraction]`）、`EXCLUDE_OBJECT`、`EXCLUDE_OBJECT_DEFINE`、`EXCLUDE_OBJECT_START`、`EXCLUDE_OBJECT_END`（`[exclude_object]`） |
 | 温度 | M104、M109、M140、M190、M105、`SET_HEATER_TEMPERATURE`、`TEMPERATURE_WAIT`、`TURN_OFF_HEATERS`、`PID_CALIBRATE` |
 | 非常停止・再起動 | M112、`RESTART`、`FIRMWARE_RESTART`、`SAVE_CONFIG` |
 | 何もしない | 本家と同じく、ヒーターやファンが無いときの M104 S0・M140 S0・M107・M106 S0、M105、M21（それ以外の M104・M140・M106 は「Unknown command」と返す） |
@@ -171,7 +174,7 @@ gcode:
 - Input Shaper の共振測定（`TEST_RESONANCES`、`SHAPER_CALIBRATE`）。`[input_shaper]` に値を書けば使える
 - TMC の位相オフセットの追跡、StallGuard の連続取得
 - 描画中のプレビュー、日本語表示
-- 3D プリンタの機能の一部（`[exclude_object]`、`[firmware_retraction]`、ベッドメッシュなど）。対応の計画は `docs/design.md` の第 14 章
+- 3D プリンタの機能の一部（プローブ、ベッドメッシュなど）。対応の計画は `docs/design.md` の第 14 章
 
 ## 使い方
 

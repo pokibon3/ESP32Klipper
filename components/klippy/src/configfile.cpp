@@ -55,18 +55,177 @@ dirname_of(const std::string &path)
     return p == std::string::npos ? "" : path.substr(0, p + 1);
 }
 
+// os.path.abspath() of a relative path: without "." and ".."
+static std::string
+normal_path(const std::string &path)
+{
+    std::vector<std::string> parts;
+    std::istringstream in(path);
+    std::string p;
+    while (std::getline(in, p, '/')) {
+        if (p.empty() || p == ".")
+            continue;
+        if (p == ".." && !parts.empty() && parts.back() != "..")
+            parts.pop_back();
+        else
+            parts.push_back(p);
+    }
+    std::string out;
+    for (const auto &x : parts)
+        out += (out.empty() ? "" : "/") + x;
+    return out;
+}
+
+/****************************************************************
+ * [include] (glob.glob())
+ ****************************************************************/
+
+static bool
+has_magic(const std::string &s)
+{
+    return s.find_first_of("*?[") != std::string::npos;
+}
+
+// fnmatch(): * ? [abc] [a-z] [!abc]
+static bool
+name_match(const char *p, const char *s)
+{
+    for (; *p; p++, s++) {
+        if (*p == '*') {
+            while (*p == '*')
+                p++;
+            for (;; s++) {
+                if (name_match(p, s))
+                    return true;
+                if (!*s)
+                    return false;
+            }
+        }
+        if (!*s)
+            return false;
+        if (*p == '[') {
+            const char *q = p + 1;
+            bool invert = *q == '!', found = false;
+            if (invert)
+                q++;
+            const char *first = q;
+            for (; *q && (*q != ']' || q == first); q++) {
+                if (q[1] == '-' && q[2] && q[2] != ']') {
+                    found = found || (*s >= q[0] && *s <= q[2]);
+                    q += 2;
+                } else {
+                    found = found || *s == *q;
+                }
+            }
+            if (*q) {
+                if (found == invert)
+                    return false;
+                p = q;
+                continue;
+            }
+            // No "]": a plain "["
+        }
+        if (*p != '?' && *p != *s)
+            return false;
+    }
+    return !*s;
+}
+
+// The files that match 'pattern' from its part after 'dir' on
+static void
+glob_files(FileSystem &fs, const std::string &dir, const std::string &pattern,
+           std::vector<std::string> *out)
+{
+    size_t slash = pattern.find('/');
+    std::string part = pattern.substr(0, slash);
+    std::string rest = slash == std::string::npos ? ""
+                                                  : pattern.substr(slash + 1);
+    std::string base = dir.empty() ? "" : dir + "/";
+    if (!has_magic(part)) {
+        FileInfo fi;
+        if (!rest.empty())
+            glob_files(fs, base + part, rest, out);
+        else if (fs.stat(base + part, &fi) && !fi.is_dir)
+            out->push_back(base + part);
+        return;
+    }
+    for (const auto &fi : fs.list_info(dir, false)) {
+        std::string name = fi.name.substr(fi.name.rfind('/') + 1);
+        // Hidden files only when asked for
+        if ((name[0] == '.' && part[0] != '.')
+            || !name_match(part.c_str(), name.c_str()))
+            continue;
+        if (!rest.empty() && fi.is_dir)
+            glob_files(fs, base + name, rest, out);
+        else if (rest.empty() && !fi.is_dir)
+            out->push_back(base + name);
+    }
+}
+
+bool
+ConfigFile::read_file(FileSystem &fs, const std::string &name,
+                      std::string *out)
+{
+    auto f = fs.open(name);
+    if (!f)
+        return false;
+    out->clear();
+    char buf[1024];
+    size_t n;
+    while ((n = f->read(buf, sizeof(buf))) > 0)
+        out->append(buf, n);
+    std::string r;
+    r.reserve(out->size());
+    for (size_t i = 0; i < out->size(); i++)
+        if (!((*out)[i] == '\r' && i + 1 < out->size()
+              && (*out)[i + 1] == '\n'))
+            r += (*out)[i];
+    out->swap(r);
+    return true;
+}
+
+bool
+ConfigFile::include(const std::string &spec, const std::string &filename,
+                    FileSystem *fs, std::vector<std::string> *visited)
+{
+    // _resolve_include()
+    std::string path = dirname_of(filename) + spec;
+    std::vector<std::string> files;
+    if (fs)
+        glob_files(*fs, "", path, &files);
+    if (files.empty() && !has_magic(path)) {
+        // Empty set is OK if wildcard but not for direct file reference
+        set_error("Include file '" + path + "' does not exist");
+        return false;
+    }
+    std::sort(files.begin(), files.end());
+    for (const auto &f : files) {
+        std::string data;
+        if (!read_file(*fs, f, &data)) {
+            set_error("Unable to open config file " + f);
+            return false;
+        }
+        if (!parse(data, f, fs, visited))
+            return false;
+    }
+    return true;
+}
+
 /****************************************************************
  * Parsing
  ****************************************************************/
 
 bool
 ConfigFile::parse(const std::string &data, const std::string &filename,
-                  IncludeReader &reader, int depth)
+                  FileSystem *fs, std::vector<std::string> *visited)
 {
-    if (depth > 8) {
+    std::string norm = normal_path(filename);
+    if (std::find(visited->begin(), visited->end(), norm)
+        != visited->end()) {
         set_error("Recursive include of config file '" + filename + "'");
         return false;
     }
+    visited->push_back(norm);
     std::istringstream in(data);
     std::string line, section;
     std::string *cur_value = nullptr;
@@ -107,14 +266,7 @@ ConfigFile::parse(const std::string &data, const std::string &filename,
             }
             std::string header = strip(value.substr(1, close - 1));
             if (header.compare(0, 8, "include ") == 0) {
-                std::string spec = strip(header.substr(8));
-                std::string path = dirname_of(filename) + spec;
-                std::string inc;
-                if (!reader || !reader(path, &inc)) {
-                    set_error("Include file '" + path + "' does not exist");
-                    return false;
-                }
-                if (!parse(inc, path, reader, depth + 1))
+                if (!include(strip(header.substr(8)), filename, fs, visited))
                     return false;
                 section.clear();
                 continue;
@@ -140,6 +292,7 @@ ConfigFile::parse(const std::string &data, const std::string &filename,
         *cur_value = strip(value.substr(sep + 1));
         cur_indent = indent == std::string::npos ? 0 : indent;
     }
+    visited->pop_back();
     return true;
 }
 
@@ -337,13 +490,14 @@ ConfigFile::has_option(const std::string &section,
 
 bool
 ConfigFile::load(const std::string &data, const std::string &filename,
-                 IncludeReader reader)
+                 FileSystem *fs)
 {
     // ConfigAutoSave.load_main_config(): the SAVE_CONFIG block adds the
     // options the regular part does not set
     std::string regular, autosave;
     find_autosave_data(data, &regular, &autosave);
-    if (!parse(regular, filename, reader, 0))
+    std::vector<std::string> visited;
+    if (!parse(regular, filename, fs, &visited))
         return false;
     autosave = strip_duplicates(autosave, [this](const std::string &s,
                                                  const std::string &o) {

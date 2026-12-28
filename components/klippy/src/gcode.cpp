@@ -423,6 +423,16 @@ GCodeDispatch::rename_command(const std::string &cmd,
 bool
 GCodeDispatch::run_line(const std::string &line, std::string *err)
 {
+    if (run_command(line, err))
+        return true;
+    if (on_error)
+        on_error();
+    return false;
+}
+
+bool
+GCodeDispatch::run_command(const std::string &line, std::string *err)
+{
     std::string cmd, commandline;
     GCodeCommand::ParamList params;
     double t0 = clock ? clock() : 0.;

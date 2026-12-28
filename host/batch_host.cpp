@@ -60,6 +60,10 @@ main(int argc, char **argv)
     opt.lookahead_max_moves = 0;
     kl::Printer printer(opt);
     std::string err;
+    std::string cfgpath = argv[1];
+    size_t slash = cfgpath.rfind('/');
+    printer.set_config_store(std::make_shared<kl::PosixFileSystem>(
+        slash == std::string::npos ? "." : cfgpath.substr(0, slash)));
     if (!printer.load_config(cfg, &err)) {
         fprintf(stderr, "Config error: %s\n", err.c_str());
         return 1;

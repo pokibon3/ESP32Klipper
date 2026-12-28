@@ -35,6 +35,7 @@ Printer::register_commands()
     reg("G92", &Printer::cmd_G92);
     reg("M114", &Printer::cmd_M114);
     reg("M220", &Printer::cmd_M220);
+    reg("SET_GCODE_OFFSET", &Printer::cmd_SET_GCODE_OFFSET);
     reg("SET_VELOCITY_LIMIT", &Printer::cmd_SET_VELOCITY_LIMIT);
     reg("GET_POSITION", &Printer::cmd_GET_POSITION);
     gcode_.register_command("M221", [this](GCodeCommand &g, std::string *e) {
@@ -107,6 +108,8 @@ Printer::register_commands()
     });
     // HELP texts as in Klipper (gcode_move.py, toolhead.py,
     // query_endstops.py)
+    gcode_.set_help("SET_GCODE_OFFSET",
+                    "Set a virtual offset to g-code positions");
     gcode_.set_help("GET_POSITION",
                     "Return information on the current location of the "
                     "toolhead");
@@ -158,7 +161,7 @@ Printer::cmd_G1(GCodeCommand &g, std::string *err)
         gm_.speed = f * gm_.speed_factor;
     }
     double t0 = monotonic();
-    bool moved = toolhead_->move(gm_.last_position, gm_.speed, err);
+    bool moved = move_with_transform(gm_.last_position, gm_.speed, err);
     last_move_submit_ = monotonic();
     stats_.move_s += last_move_submit_ - t0;
     if (!moved)
@@ -201,12 +204,61 @@ Printer::cmd_G92(GCodeCommand &g, std::string *err)
     return true;
 }
 
+void
+Printer::gcode_position(double p[4]) const
+{
+    // gcode_move.py _get_gcode_position()
+    for (int i = 0; i < 4; i++)
+        p[i] = gm_.last_position[i] - gm_.base_position[i];
+    p[3] /= gm_.extrude_factor;
+}
+
+bool
+Printer::cmd_SET_GCODE_OFFSET(GCodeCommand &g, std::string *err)
+{
+    double move_delta[4] = {0., 0., 0., 0.};
+    const char *axes = "XYZE";
+    for (int pos = 0; pos < 4; pos++) {
+        std::string axis(1, axes[pos]);
+        double offset;
+        if (g.has(axis)) {
+            if (!g.get_float(axis, &offset, err))
+                return false;
+        } else if (g.has(axis + "_ADJUST")) {
+            if (!g.get_float(axis + "_ADJUST", &offset, err))
+                return false;
+            offset += gm_.homing_position[pos];
+        } else {
+            continue;
+        }
+        double delta = offset - gm_.homing_position[pos];
+        move_delta[pos] = delta;
+        gm_.base_position[pos] += delta;
+        gm_.homing_position[pos] = offset;
+    }
+    // Move the toolhead the given offset if requested
+    int64_t zero = 0, move;
+    if (!g.get_int("MOVE", &move, err, &zero))
+        return false;
+    if (move) {
+        double speed;
+        if (!g.get_float("MOVE_SPEED", &speed, err, &gm_.speed, NAN, NAN, 0.)
+            || !tmc_prepare(err))
+            return false;
+        for (int pos = 0; pos < 4; pos++)
+            gm_.last_position[pos] += move_delta[pos];
+        if (!move_with_transform(gm_.last_position, speed, err))
+            return false;
+        throttle();
+    }
+    return true;
+}
+
 bool
 Printer::cmd_M114(GCodeCommand &, std::string *)
 {
     double p[4];
-    for (int i = 0; i < 4; i++)
-        p[i] = gm_.last_position[i] - gm_.base_position[i];
+    gcode_position(p);
     gcode_.respond_raw(fmt("X:%.3f Y:%.3f Z:%.3f E:%.3f", p[0], p[1], p[2],
                            p[3]));
     return true;
@@ -292,22 +344,30 @@ Printer::cmd_SET_KINEMATIC_POSITION(GCodeCommand &g, std::string *err)
 }
 
 bool
-Printer::cmd_GET_POSITION(GCodeCommand &, std::string *err)
+Printer::cmd_GET_POSITION(GCodeCommand &, std::string *)
 {
-    toolhead_->get_last_move_time();
     std::string mcu_pos = "mcu:", stepper_pos = "stepper:";
+    double spos[3] = {0., 0., 0.}, kin[3];
+    int n = 0;
     for (PrinterStepper *s : kin_steppers()) {
-        int64_t p;
-        if (!query_mcu_position(*s, &p, err))
-            return false;
-        mcu_pos += fmt(" %s:%lld", s->name.c_str(), (long long)p);
-        stepper_pos += fmt(" %s:%.6f", s->name.c_str(),
-                           itersolve_get_commanded_pos(s->active_sk()));
+        spos[n] = itersolve_get_commanded_pos(s->active_sk());
+        mcu_pos += fmt(" %s:%lld", s->name.c_str(),
+                       (long long)s->get_mcu_position());
+        stepper_pos += fmt(" %s:%.6f", s->name.c_str(), spos[n++]);
     }
-    const double *c = toolhead_->commanded_pos();
-    gcode_.respond_info(mcu_pos + "\n" + stepper_pos + "\n"
-                        + fmt("toolhead: X:%.6f Y:%.6f Z:%.6f", c[0], c[1],
-                              c[2]));
+    calc_position(spos, kin);
+    auto xyze = [](const char *name, const double *p, int count) {
+        std::string s = std::string("\n") + name;
+        for (int i = 0; i < count; i++)
+            s += fmt(" %c:%.6f", "XYZE"[i], p[i]);
+        return s;
+    };
+    gcode_.respond_info(mcu_pos + "\n" + stepper_pos
+                        + xyze("kinematic:", kin, 3)
+                        + xyze("toolhead:", toolhead_->commanded_pos(), 4)
+                        + xyze("gcode:", gm_.last_position, 4)
+                        + xyze("gcode base:", gm_.base_position, 4)
+                        + xyze("gcode homing:", gm_.homing_position, 3));
     return true;
 }
 

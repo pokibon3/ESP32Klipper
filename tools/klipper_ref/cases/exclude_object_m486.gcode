@@ -1,0 +1,124 @@
+; Klipper's test/klippy/exclude_object.test (X- moved into this machine's
+; range) for tools/klipper_ref/compare.py (slicer.cfg)
+G28
+M83
+
+M486 T3
+
+M486 S0
+  G0 X10
+
+M486 S-1
+  G0 X0
+
+M486 S1
+  G0 X11
+M486 C
+
+; "Prime" the transform
+G1 X140 E0.5
+G1 X160 E0.5
+G1 X140 E0.5
+G1 X160 E0.5
+G1 X140 E0.5
+G1 X160 E0.5
+G1 X140 E0.5
+
+M486 S-1
+  G0 X0
+
+M486 S2
+  G0 X13
+
+M486 S0
+  G0 X10
+
+M486 S-1
+  G0 X0
+
+M486 S1
+  G0 X89
+
+M486 S-1
+  G0 X0
+
+M486 S2
+  G0 X13
+
+M486 P2
+EXCLUDE_OBJECT
+
+M486 S0
+  G0 X10
+
+M486 S-1
+  G0 X0
+
+M486 S1
+  G0 X89
+
+M486 S-1
+  G0 X0
+
+M486 S2
+  G0 X87
+
+M486 U2
+EXCLUDE_OBJECT
+
+M486 S0
+  G0 X10
+
+M486 S-1
+  G0 X0
+
+M486 S1
+  G0 X89
+
+M486 S-1
+  G0 X0
+
+M486 S2
+  G0 X13
+
+M486 P0
+M486 P1
+M486 P2
+EXCLUDE_OBJECT
+
+M486 S0
+  G0 X90
+
+M486 S-1
+  G0 X0
+
+M486 S1
+  G0 X89
+
+M486 S-1
+  G0 X0
+
+M486 S2
+  G0 X87
+
+
+M486 S66
+  G0 X66
+
+M486 S-1
+  G0 X0
+  M486 P66
+
+M486 S66
+  G0 X34
+
+M486 T3
+
+M486 S0
+  G0 X10
+
+M486 S1
+  G0 X11
+
+M486 S2
+  G0 X13

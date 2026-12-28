@@ -112,8 +112,11 @@ public:
     double parse_s = 0.;
     uint64_t parsed = 0;
     std::function<double()> clock;
+    // The "gcode:command_error" event: a command failed
+    std::function<void()> on_error;
 
 private:
+    bool run_command(const std::string &line, std::string *err);
     std::map<std::string, Handler> handlers_;
     std::map<std::string, std::string> help_;
     struct Mux {

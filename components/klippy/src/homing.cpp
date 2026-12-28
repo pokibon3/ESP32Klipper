@@ -280,7 +280,7 @@ Printer::homing_move(PrinterStepper &rail, const double movepos[3],
  ****************************************************************/
 
 bool
-Printer::home_axis(int axis, std::string *err)
+Printer::home_axis(int axis, const std::vector<int> &axes, std::string *err)
 {
     PrinterStepper &rail = *steppers_[axis];
     ToolHead &th = *toolhead_;
@@ -325,9 +325,11 @@ Printer::home_axis(int axis, std::string *err)
         }
     }
     th.flush_step_generation();
-    // gcode_move: toolhead:set_position
-    for (int i = 0; i < 3; i++)
-        gm_.last_position[i] = th.commanded_pos()[i];
+    // gcode_move.py _handle_homing_home_axes(): the G92 offsets of these
+    // axes end, the SET_GCODE_OFFSET ones stay
+    reset_last_position();
+    for (int i : axes)
+        gm_.base_position[i] = gm_.homing_position[i];
     return true;
 }
 
@@ -348,7 +350,7 @@ Printer::cmd_G28(GCodeCommand &g, std::string *err)
     if (!tmc_prepare(err))
         return false;
     for (int axis : axes) {
-        if (!home_axis(axis, err)) {
+        if (!home_axis(axis, axes, err)) {
             if (!is_ready())
                 *err = "Homing failed due to printer shutdown";
             std::string e2;

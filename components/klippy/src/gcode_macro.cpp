@@ -27,10 +27,7 @@ Printer::template_context()
     auto obj = std::make_shared<JObject>();
     obj->get = [this](const std::string &n) { return status_object(n); };
     obj->keys = [this]() {
-        std::vector<std::string> k = {"toolhead", "gcode_move"};
-        for (auto &m : macros_)
-            k.push_back("gcode_macro " + m->name);
-        return k;
+        return object_names(); // "'exclude_object' in printer"
     };
     JValue printer;
     printer.t = JValue::T::Object;

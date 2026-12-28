@@ -184,7 +184,8 @@ public:
     Printer &operator=(const Printer &) = delete;
 
     // Config phase: parse printer.cfg and create all objects.  Unsupported
-    // sections/options are collected in warnings().
+    // sections/options are collected in warnings().  [include] files come
+    // from set_config_store(), which is called first.
     bool load_config(const std::string &text, std::string *err,
                      const std::string &filename = "printer.cfg");
     const std::vector<std::string> &warnings() const { return warnings_; }
@@ -247,7 +248,7 @@ public:
                        std::function<void(bool ok, const std::string &err)>
                            done = nullptr,
                        std::string note = "");
-    // printer.cfg for SAVE_CONFIG: its directory and name.  Without one
+    // printer.cfg for [include] and SAVE_CONFIG: its directory and name.  Without one
     // SAVE_CONFIG reports that it cannot read the file.
     void set_config_store(std::shared_ptr<FileSystem> fs,
                           const std::string &name = "printer.cfg");
@@ -303,6 +304,8 @@ private:
     struct AdcSensor;
     struct Heater;
     struct TempSensor;
+    struct FirmwareRetraction;
+    struct ExcludeObject;
 
     // extras/input_shaper.py InputShaperParams + AxisInputShaper
     struct ShaperParams {
@@ -434,7 +437,8 @@ private:
     void note_homing_end(PrinterStepper &s);
     // kinematics calc_position() from stepper commanded positions
     void calc_position(const double spos[3], double out[3]) const;
-    bool home_axis(int axis, std::string *err);
+    // axes: all the axes of this G28
+    bool home_axis(int axis, const std::vector<int> &axes, std::string *err);
     bool homing_move(PrinterStepper &rail, const double movepos[3],
                      double speed, bool check_triggered, bool *no_movement,
                      std::string *err);
@@ -453,6 +457,20 @@ private:
     bool cmd_arc(GCodeCommand &g, bool clockwise, std::string *err);
     double arc_mm_per_segment_ = 1.;
     int arc_plane_ = 0; // G17 XY, G18 XZ, G19 YZ
+    // gcode_move.py: gcode_position, reset_last_position() and
+    // move_with_transform() ([exclude_object], exclude_object.cpp)
+    void gcode_position(double p[4]) const;
+    void reset_last_position();
+    bool move_with_transform(const double newpos[4], double speed,
+                             std::string *err);
+    // exclude_object.py (exclude_object.cpp)
+    bool load_exclude_object(std::set<std::string> *handled, std::string *err);
+    void exclude_object_reset_file();
+    void exclude_object_add(JValue definition);
+    void exclude_object_exclude(const std::string &name);
+    // firmware_retraction.py (firmware_retraction.cpp)
+    bool load_firmware_retraction(std::set<std::string> *handled,
+                                  std::string *err);
     // delayed_gcode.py (delayed_gcode.cpp)
     bool load_delayed_gcode(std::set<std::string> *handled, std::string *err);
     void delayed_gcode_ready();
@@ -471,6 +489,7 @@ private:
     bool cmd_G92(GCodeCommand &g, std::string *err);
     bool cmd_M114(GCodeCommand &g, std::string *err);
     bool cmd_M220(GCodeCommand &g, std::string *err);
+    bool cmd_SET_GCODE_OFFSET(GCodeCommand &g, std::string *err);
     bool cmd_SET_VELOCITY_LIMIT(GCodeCommand &g, std::string *err);
     bool cmd_SET_KINEMATIC_POSITION(GCodeCommand &g, std::string *err);
     bool cmd_GET_POSITION(GCodeCommand &g, std::string *err);
@@ -512,6 +531,8 @@ private:
     std::unique_ptr<IdleTimeout> idle_;
     std::vector<std::unique_ptr<DelayedGcode>> delayed_gcodes_;
     std::unique_ptr<DisplayStatus> display_;
+    std::unique_ptr<FirmwareRetraction> retraction_;
+    std::unique_ptr<ExcludeObject> exclude_;
     std::unique_ptr<Sdcard> sd_;
     std::unique_ptr<PrintStats> pstats_;
     bool has_pause_resume_ = false;
@@ -564,6 +585,7 @@ private:
     void sd_do_pause();
     bool sd_do_resume(std::string *err);
     void sd_do_cancel();
+    void sd_reset_file();
     bool sd_load_file(const std::string &name, std::string *err);
     std::vector<TmcUartBus *> tmc_buses_;
     std::vector<std::unique_ptr<TmcUartBus>> tmc_bus_owned_;

@@ -94,6 +94,10 @@ target_link_libraries(tmc_regs PRIVATE link_tests)
 add_executable(heater_test heater_test.cpp)
 target_link_libraries(heater_test PRIVATE moonraker link_tests)
 
+# exclude_object.py, SET_GCODE_OFFSET, a failed move, on the simulated MCU
+add_executable(slicer_test slicer_test.cpp)
+target_link_libraries(slicer_test PRIVATE moonraker link_tests)
+
 # SAVE_CONFIG against Klipper's configfile.py (compare_save_config.py)
 add_executable(save_config_test save_config_test.cpp)
 target_link_libraries(save_config_test PRIVATE klippy klippy_lite)

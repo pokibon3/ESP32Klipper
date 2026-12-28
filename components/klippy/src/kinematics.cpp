@@ -62,9 +62,7 @@ Printer::set_position(const double pos[3], const char *homing_axes)
             limits_[i][1] = axes_max_[i];
         }
     }
-    // gcode_move.reset_last_position()
-    for (int i = 0; i < 3; i++)
-        gm_.last_position[i] = pos[i];
+    reset_last_position(); // toolhead:set_position
 }
 
 } // namespace kl

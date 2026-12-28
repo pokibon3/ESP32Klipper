@@ -122,6 +122,19 @@ Printer::set_filesystem(std::shared_ptr<FileSystem> fs)
         sd_->fs = std::move(fs);
 }
 
+void
+Printer::sd_reset_file()
+{
+    // virtual_sdcard._reset_file()
+    if (sd_->file) {
+        sd_do_pause();
+        sd_->file.reset();
+    }
+    sd_->file_position = sd_->file_size = 0;
+    reset_stats(*pstats_);
+    exclude_object_reset_file(); // virtual_sdcard:reset_file
+}
+
 bool
 Printer::sd_load_file(const std::string &filename, std::string *err)
 {
@@ -400,7 +413,7 @@ Printer::load_sdcard(std::set<std::string> *handled, std::string *err)
                 return false;
             for (int i = 0; i < 3; i++)
                 gm_.last_position[i] = st.last_position[i];
-            if (!toolhead_->move(gm_.last_position, speed, e))
+            if (!move_with_transform(gm_.last_position, speed, e))
                 return false;
             throttle();
         }
@@ -420,8 +433,7 @@ Printer::load_sdcard(std::set<std::string> *handled, std::string *err)
                 *e = "SD busy";
                 return false;
             }
-            sd_->file.reset();
-            sd_->file_position = sd_->file_size = 0;
+            sd_reset_file();
             std::string name;
             if (!g.get("FILENAME", &name, e) || !sd_load_file(name, e))
                 return false;
@@ -432,10 +444,7 @@ Printer::load_sdcard(std::set<std::string> *handled, std::string *err)
                 *e = "SDCARD_RESET_FILE cannot be run from the sdcard";
                 return false;
             }
-            sd_do_pause();
-            sd_->file.reset();
-            sd_->file_position = sd_->file_size = 0;
-            reset_stats(*pstats_);
+            sd_reset_file();
             return true;
         });
         gcode_.register_command("M20", [this](G &, std::string *) {
@@ -455,8 +464,7 @@ Printer::load_sdcard(std::set<std::string> *handled, std::string *err)
                 *e = "SD busy";
                 return false;
             }
-            sd_->file.reset();
-            sd_->file_position = sd_->file_size = 0;
+            sd_reset_file();
             std::string name = g.get_raw_command_parameters();
             size_t b = name.find_first_not_of(" \t"),
                    en = name.find_last_not_of(" \t");

@@ -8,7 +8,7 @@
 - M4（原点復帰・Jinja2 マクロ・SD 実行・ローカル UI）：完了。残りは CYD での実 SD カードの読み込み
 - M5（Moonraker 互換 API + Mainsail）：CoreS3 上で仮想 MCU 相手に動作確認済み（2026-11-13）
 - SKR Pico の実機：2026-12-10 に入手し、AtomS3R と Grove（UART1）でつないだ。pochitron2 で、センサレスの原点復帰から名刺の G-code の描画まで動いた（2026-12-13）。CYD、CoreS3、JC3248W535 は、引き続き仮想 MCU（`tools/sim_mcu/`）で検証している
-- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーター、温度センサー、`PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴まで済んだ（2026-12-20）。SKR Pico での机上の試験は部品待ち。P2 は `SAVE_CONFIG` が済んだ
+- 3D プリンタ対応（[design.md](design.md) 14 章）：P0（すぐできるもの）と P0'（CPU の見積もり）が完了（2026-12-20）。機体は pochitron2 の 3D プリンタ版、狙う速さは入力シェーパーありで 150 mm/s に決めた。P1 はヒーター、温度センサー、`PID_CALIBRATE`、`[heater_fan]`、M221、Mainsail の温度の履歴まで済んだ（2026-12-20）。SKR Pico での机上の試験は部品待ち。P2 は `SAVE_CONFIG`、`SET_GCODE_OFFSET`、`[firmware_retraction]`、`[exclude_object]`、`[include]` が済んだ（2026-12-28）。残りは実際のスライサーの G-code での確認
 
 ## ソースの構成
 
@@ -526,3 +526,29 @@ ninja -C build/host save_config_test && python3 tools/klipper_ref/compare_save_c
 
 容量：AtomS3R のアプリ領域の空きは 8%、CYD は 18%。
 
+
+## `SET_GCODE_OFFSET`、`[firmware_retraction]`、`[exclude_object]`（P2、2026-12-28）
+
+- **`SET_GCODE_OFFSET`**（`gcode_move.cpp`）：X・Y・Z・E と `_ADJUST`、`MOVE`、`MOVE_SPEED`。Mainsail の Z の微調整はこの命令を送り、`gcode_move` の `homing_origin` を表示する
+- **`[firmware_retraction]`**（`firmware_retraction.cpp`）：G10・G11、`SET_RETRACTION`、`GET_RETRACTION`
+- **`[exclude_object]`**（`exclude_object.cpp`）：`EXCLUDE_OBJECT` と `_DEFINE`・`_START`・`_END`。最初に取り消したときから次のファイルまで、G-code の移動はすべて `move_with_transform()` を通り、取り消したものの中の移動を捨てる
+- **メモリと負荷**：物の輪郭は点が多いので PSRAM に置く（`mcu_link/psram_first.hpp`）。`objects` は変わるたびに新しいリストを作り、Moonraker は同じリストなら JSON にせず飛ばす
+- **本家との違い**：`CENTER`・`POLYGON` が JSON として読めないとき、本家は内部エラーで停止するが、こちらはその命令のエラーだけにする
+- **`[include]`**（`configfile.cpp`）：解析だけあって、ファイルを読む所がつながっていなかった。`set_config_store()` を `load_config()` の前に呼び、printer.cfg と同じ場所から読む。`*`・`?`・`[a-z]` は本家の `glob` と同じで、名前順。`SAVE_CONFIG` は、include したファイルにある項目を本家と同じく断る
+
+一緒に直した違い（どれも本家と同じ動きになった）
+
+- 範囲外などで移動が失敗しても、G-code の座標が失敗した先のまま残っていた。失敗したらヘッドの位置に戻す（`gcode:command_error`）
+- 原点復帰のあとも G92 のずれが残っていた。復帰した軸のずれは消し、`SET_GCODE_OFFSET` の分だけ残す
+- `homing_origin` が `SET_GCODE_OFFSET` の値ではなかった。E の座標（M114、`gcode_position`、G2/G3）に M221 の割合が入っていなかった
+- `GET_POSITION` に `kinematic`、`gcode`、`gcode base`、`gcode homing` の行と E を足した
+
+本家との比較：`tools/klipper_ref/cases/slicer.cfg` で 11 ケース（`gcode_offset*`、`retraction*`、`exclude_object*`。本家の試験 `exclude_object.test` の G-code も含む）、`include.cfg` で `kinematics.gcode` が一致する。`compare_save_config.py` も include の 2 ケースを足して 9 ケース一致する。今までの 48 ケースもすべて一致する。
+
+印刷中の取り消し、移動の失敗、次のファイルでの解除は `slicer_test` で試す（仮想 MCU、約 1 分）。
+
+```sh
+ninja -C build/host slicer_test && ./build/host/slicer_test
+```
+
+容量：AtomS3R のアプリ領域の空きは 7%、CYD は 17%。

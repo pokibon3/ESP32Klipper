@@ -93,9 +93,13 @@ main(int argc, char **argv)
         std::ofstream o(dir + "/printer.cfg", std::ios::binary);
         o << text;
     }
+    // Files for [include]: the directory <printer.cfg>.d as "inc"
+    system(("cp -R '" + std::string(argv[1]) + ".d' '" + dir
+            + "/inc' 2>/dev/null").c_str());
     // loaded autosave (save_config.py prints the configparser items)
     kl::ConfigFile cf;
-    cf.load(text);
+    kl::PosixFileSystem dirfs(dir);
+    cf.load(text, "printer.cfg", &dirfs);
     std::string la = "[";
     for (size_t i = 0; i < cf.autosave().size(); i++) {
         const auto &s = cf.autosave()[i];
@@ -109,11 +113,11 @@ main(int argc, char **argv)
 
     kl::Printer p;
     std::string err;
+    p.set_config_store(std::make_shared<kl::PosixFileSystem>(dir));
     if (!p.load_config(text, &err)) {
         printf("config error: %s\n", err.c_str());
         return 1;
     }
-    p.set_config_store(std::make_shared<kl::PosixFileSystem>(dir));
     for (int i = 3; i < argc; i++) {
         std::string op = argv[i];
         if (op[0] == '-') {
@@ -144,7 +148,7 @@ main(int argc, char **argv)
     int others = 0;
     std::vector<size_t> lens;
     for (const auto &fi : kl::PosixFileSystem(dir).list())
-        if (fi.first != "printer.cfg")
+        if (fi.first != "printer.cfg" && fi.first.compare(0, 4, "inc/") != 0)
             lens.push_back(fi.first.size()), others++;
     std::sort(lens.begin(), lens.end());
     std::string ls;

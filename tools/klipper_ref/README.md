@@ -55,6 +55,11 @@ python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/heaters.cfg tools/k
 for e in range t tneg wait bed sensor pid pid_target pid_range m221; do
   python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/heaters.cfg tools/klipper_ref/cases/heaters_${e}_error.gcode
 done
+python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/include.cfg tools/klipper_ref/cases/kinematics.gcode
+for g in gcode_offset gcode_offset_error retraction retraction_speed_error retraction_length_error \
+    exclude_object exclude_object_abs exclude_object_g10 exclude_object_m486 exclude_object_error exclude_object_name_error; do
+  python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/slicer.cfg tools/klipper_ref/cases/$g.gcode
+done
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/temperature_sensors.cfg tools/klipper_ref/cases/temperature_sensors.gcode
 python3 tools/klipper_ref/compare.py tools/klipper_ref/cases/temperature_sensors2.cfg tools/klipper_ref/cases/temperature_sensors.gcode
 ```

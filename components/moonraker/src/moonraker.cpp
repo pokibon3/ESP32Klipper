@@ -989,6 +989,13 @@ Moonraker::tick()
                         && std::find(s.second.begin(), s.second.end(), f.first)
                                == s.second.end())
                         continue;
+                    if (f.second.list && f.first == "objects"
+                        && s.first == "exclude_object") {
+                        // A new list whenever it changes
+                        if (f.second.list == c.second.sent_objects)
+                            continue;
+                        c.second.sent_objects = f.second.list;
+                    }
                     std::string js = json_dump(f.second);
                     auto si = sent.find(f.first);
                     if (si != sent.end() && si->second == js)

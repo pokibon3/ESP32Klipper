@@ -114,6 +114,30 @@ struct Printer::Fan {
     TimerList::Handle timer;
 };
 
+// firmware_retraction.py
+struct Printer::FirmwareRetraction {
+    double retract_length = 0., retract_speed = 20.;
+    double unretract_extra_length = 0., unretract_speed = 10.;
+    double unretract_length = 0.;
+    bool is_retracted = false;
+};
+
+// exclude_object.py
+struct Printer::ExcludeObject {
+    JValue objects = JValue::make_list(); // sorted by name; never changed
+    std::vector<std::string> excluded;    // sorted
+    std::string current;
+    bool has_current = false;             // current_object is not None
+    // The move transform (set up by the first excluded object)
+    bool transform = false, in_excluded_region = false;
+    int initial_extrusion_moves = 5;
+    double offset[4] = {0., 0., 0., 0.}; // extrusion_offsets
+    double last[4] = {0., 0., 0., 0.}, last_extruded[4] = {0., 0., 0., 0.};
+    double last_excluded[4] = {0., 0., 0., 0.};
+    double max_e_extruded = 0., max_e_excluded = 0., extruder_adj = 0.;
+    bool is_excluded(const std::string &name) const;
+};
+
 struct Printer::Macro {
     std::string name;   // as written in the section name
     std::string alias;  // command name (upper case)

@@ -213,6 +213,10 @@ Printer::object_names()
         n.push_back("pause_resume");
     if (display_)
         n.push_back("display_status");
+    if (retraction_)
+        n.push_back("firmware_retraction");
+    if (exclude_)
+        n.push_back("exclude_object");
     for (auto &f : fans_)
         n.push_back(f->name);
     if (extruder_)
@@ -360,19 +364,31 @@ Printer::status_more(const std::string &name, JValue *out)
                       return false;
                   }()) {
     } else if (name == "gcode_move") {
-        double gp[3], ho[3];
-        for (int i = 0; i < 3; i++) {
-            gp[i] = gm_.last_position[i] - gm_.base_position[i];
-            ho[i] = gm_.base_position[i] - gm_.homing_position[i];
-        }
+        double gp[4];
+        gcode_position(gp);
         o.set("speed_factor", num(gm_.speed_factor * 60.));
         o.set("speed", num(gm_.speed / gm_.speed_factor));
         o.set("extrude_factor", num(gm_.extrude_factor));
         o.set("absolute_coordinates", JValue::boolean(gm_.absolute_coord));
         o.set("absolute_extrude", JValue::boolean(gm_.absolute_extrude));
-        o.set("homing_origin", list4(ho, 0.));
+        o.set("homing_origin", list4(gm_.homing_position, gm_.homing_position[3]));
         o.set("position", list4(gm_.last_position, gm_.last_position[3]));
-        o.set("gcode_position", list4(gp, 0.));
+        o.set("gcode_position", list4(gp, gp[3]));
+    } else if (name == "firmware_retraction" && retraction_) {
+        o.set("retract_length", num(retraction_->retract_length));
+        o.set("retract_speed", num(retraction_->retract_speed));
+        o.set("unretract_extra_length",
+              num(retraction_->unretract_extra_length));
+        o.set("unretract_speed", num(retraction_->unretract_speed));
+    } else if (name == "exclude_object" && exclude_) {
+        JList ex;
+        for (const auto &n : exclude_->excluded)
+            ex.push_back(JValue::str(n));
+        o.set("objects", exclude_->objects);
+        o.set("excluded_objects", JValue::make_list(std::move(ex)));
+        o.set("current_object", exclude_->has_current
+                                    ? JValue::str(exclude_->current)
+                                    : JValue::none());
     } else if (name == "motion_report") {
         PrinterSnapshot s = snapshot();
         o.set("live_position", list4(s.live_pos, 0.));

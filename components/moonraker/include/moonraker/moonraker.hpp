@@ -91,6 +91,8 @@ private:
         int id;
         std::map<std::string, std::vector<std::string>> subs;
         std::map<std::string, std::map<std::string, std::string>> sent;
+        // exclude_object.objects as last sent (outlines: long)
+        std::shared_ptr<JList> sent_objects;
         std::string client_name;
     };
     struct Request {

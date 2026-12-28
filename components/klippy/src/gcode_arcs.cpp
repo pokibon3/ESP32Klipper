@@ -65,8 +65,7 @@ Printer::cmd_arc(GCodeCommand &g, bool clockwise, std::string *err)
         return false;
     }
     double current[4];
-    for (int i = 0; i < 4; i++)
-        current[i] = gm_.last_position[i] - gm_.base_position[i];
+    gcode_position(current);
     bool absolute_extrude = gm_.absolute_extrude;
 
     double target[3];

@@ -81,28 +81,6 @@ Printer::config_remove_section(const std::string &section)
     }
 }
 
-static bool
-read_whole(FileSystem &fs, const std::string &name, std::string *out)
-{
-    auto f = fs.open(name);
-    if (!f)
-        return false;
-    out->clear();
-    char buf[1024];
-    size_t n;
-    while ((n = f->read(buf, sizeof(buf))) > 0)
-        out->append(buf, n);
-    // read_config_file(): data.replace('\r\n', '\n')
-    std::string r;
-    r.reserve(out->size());
-    for (size_t i = 0; i < out->size(); i++)
-        if (!((*out)[i] == '\r' && i + 1 < out->size()
-              && (*out)[i + 1] == '\n'))
-            r += (*out)[i];
-    out->swap(r);
-    return true;
-}
-
 bool
 Printer::cmd_save_config(std::string *err)
 {
@@ -134,7 +112,8 @@ Printer::cmd_save_config(std::string *err)
     autosave_data += "\n";
     // Read in and validate current config file
     std::string data;
-    if (!config_fs_ || !read_whole(*config_fs_, config_name_, &data)) {
+    if (!config_fs_ || !ConfigFile::read_file(*config_fs_, config_name_,
+                                               &data)) {
         *err = "Unable to read existing config on SAVE_CONFIG";
         return false;
     }
@@ -163,11 +142,7 @@ Printer::cmd_save_config(std::string *err)
         // build_fileconfig_with_includes() and
         // _disallow_include_conflicts()
         ConfigFile cf;
-        std::shared_ptr<FileSystem> fs = config_fs_;
-        if (!cf.load(new_regular, config_name_,
-                     [fs](const std::string &path, std::string *out) {
-                         return read_whole(*fs, path, out);
-                     })) {
+        if (!cf.load(new_regular, config_name_, config_fs_.get())) {
             *err = "Unable to parse existing config on SAVE_CONFIG";
             return false;
         }

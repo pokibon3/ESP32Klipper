@@ -639,6 +639,16 @@ klippy_task(void *)
         xTaskCreate([](void *) { restart_board(); }, "restart", 3072,
                     nullptr, 5, nullptr);
     });
+    // Not changed from Mainsail while printing (Moonraker::write_blocked)
+    auto on_flash = [](const std::string &dir) {
+        return dir.compare(0, 6, "/data/") == 0;
+    };
+    // [include] and SAVE_CONFIG: files next to the printer.cfg read above
+    if (have_storage || config_dir != "/data/config") {
+        auto store = std::make_shared<kl::PosixFileSystem>(config_dir);
+        store->internal_flash = on_flash(config_dir);
+        p.set_config_store(store);
+    }
     std::string err;
 #if CONFIG_SPIRAM
     // The configuration (macros, sections) is many small blocks, which
@@ -669,18 +679,8 @@ klippy_task(void *)
     bool shares_console = port == "usbjtag" || port.compare(0, 7, "uart:0:") == 0;
 
     auto gcodes = std::make_shared<kl::PosixFileSystem>(gcode_dir);
-    // Not changed from Mainsail while printing (Moonraker::write_blocked)
-    auto on_flash = [](const std::string &dir) {
-        return dir.compare(0, 6, "/data/") == 0;
-    };
     gcodes->internal_flash = on_flash(gcode_dir);
     p.set_filesystem(gcodes);
-    // SAVE_CONFIG writes printer.cfg where it was read
-    if (have_storage || config_dir != "/data/config") {
-        auto store = std::make_shared<kl::PosixFileSystem>(config_dir);
-        store->internal_flash = on_flash(config_dir);
-        p.set_config_store(store);
-    }
 #if CONFIG_PLOTTER_NETWORK
     auto config = std::make_shared<kl::PosixFileSystem>(config_dir);
     config->internal_flash = on_flash(config_dir);

@@ -105,6 +105,9 @@ Printer::status_object(const std::string &name)
 
 Printer::Printer(const PrinterOptions &opt) : opt_(opt), mcu_("mcu")
 {
+    // gcode_move.py: a failed move leaves the G-code position where the
+    // toolhead is
+    gcode_.on_error = [this] { reset_last_position(); };
     gcode_.set_monitor([this](const std::string &m) {
         for (auto &l : response_listeners_)
             l(m);
@@ -211,7 +214,7 @@ Printer::load_config(const std::string &text, std::string *err,
                      const std::string &filename)
 {
     debug_stage("load_config start");
-    if (!config_.load(text, filename)) {
+    if (!config_.load(text, filename, config_fs_.get())) {
         *err = config_.error();
         return false;
     }
@@ -421,6 +424,9 @@ Printer::load_config(const std::string &text, std::string *err,
     if (!load_delayed_gcode(&handled, err))
         return false;
     if (!load_gcode_arcs(&handled, err))
+        return false;
+    if (!load_firmware_retraction(&handled, err)
+        || !load_exclude_object(&handled, err))
         return false;
     if (!load_fan(&handled, err))
         return false;

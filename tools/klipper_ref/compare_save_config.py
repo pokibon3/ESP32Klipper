@@ -82,6 +82,15 @@ def main():
     case('corrupted block', broken, ['printer:max_velocity=200'])
     case('nothing to save', BASE, ['a:b=1', '-a'])
     case('remove only', first, ['-bed_mesh default'])
+    # [include]: an option set in an included file cannot be saved, another
+    # can
+    inc = os.path.join(tmp, 'include.cfg')
+    open(inc, 'w').write(open(BASE).read() + '\n[include inc/*.cfg]\n')
+    os.mkdir(inc + '.d')
+    open(os.path.join(inc + '.d', 'a.cfg'), 'w').write(
+        '[stepper_x]\nrotation_distance: 42\n')
+    case('include', inc, ['stepper_y:rotation_distance=41'])
+    case('include conflict', inc, ['stepper_x:rotation_distance=41'])
     return 0 if ok_all else 1
 
 
