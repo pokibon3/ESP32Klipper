@@ -23,7 +23,8 @@ extern "C" void serialqueue_trim_debug(struct serialqueue *sq, int keep);
 namespace kl {
 
 // Messages kept in serialqueue's debug history (Klipper: 100 + 100, about
-// 22 KB; kept in full on boards with PSRAM or off the ESP32)
+// 22 KB; kept in full off the ESP32 and on boards with PSRAM, where
+// serialqueue_wrap.c puts them)
 #if defined(ESP_PLATFORM) && !CONFIG_SPIRAM
 static constexpr int SERIALQUEUE_DEBUG_KEEP = 8;
 #else
