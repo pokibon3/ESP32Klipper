@@ -154,6 +154,17 @@ main(int argc, char **argv)
         }
         p.wait_moves();
         double e = p.toolhead().commanded_pos()[3] - e0;
+        for (double t1 = p.monotonic(); p.monotonic() - t1 < 1.;)
+            p.poll(); // (the live position follows)
+        kl::JValue tp = p.get_status("toolhead");
+        kl::JValue mr = p.get_status("motion_report");
+        double e_pos = tp.dict->find("position")->list->at(3).f;
+        double e_live = mr.dict->find("live_position")->list->at(3).f;
+        check(near(e_pos, e + e0) && std::fabs(e_live - e - e0) < 1e-3
+                  && e > 0.,
+              "E of toolhead position and live_position ("
+                  + std::to_string(e_pos) + ", " + std::to_string(e_live)
+                  + ")");
         check(p.print_stats().state == "complete", "file printed");
         if (cancel) {
             check(in_b == 0, "B is not visited after EXCLUDE_OBJECT");

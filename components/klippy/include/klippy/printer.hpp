@@ -136,8 +136,9 @@ struct PrinterSnapshot {
     PrintStatsInfo print;      // print_stats
     double progress = 0.;      // virtual_sdcard
     bool sd_active = false;
-    double live_pos[3] = {0., 0., 0.}; // motion_report live_position
+    double live_pos[4] = {0., 0., 0., 0.}; // motion_report live_position
     double live_velocity = 0.;
+    double live_extruder_velocity = 0.;
     double gcode_pos[3] = {0., 0., 0.}; // gcode_move gcode_position
     std::string homed_axes;
     double axis_min[3] = {0., 0., 0.}, axis_max[3] = {0., 0., 0.};

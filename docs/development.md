@@ -533,6 +533,7 @@ ninja -C build/host save_config_test && python3 tools/klipper_ref/compare_save_c
 - **`[firmware_retraction]`**（`firmware_retraction.cpp`）：G10・G11、`SET_RETRACTION`、`GET_RETRACTION`
 - **`[exclude_object]`**（`exclude_object.cpp`）：`EXCLUDE_OBJECT` と `_DEFINE`・`_START`・`_END`。最初に取り消したときから次のファイルまで、G-code の移動はすべて `move_with_transform()` を通り、取り消したものの中の移動を捨てる
 - **メモリと負荷**：物の輪郭は点が多いので PSRAM に置く（`mcu_link/psram_first.hpp`）。`objects` は変わるたびに新しいリストを作り、Moonraker は同じリストなら JSON にせず飛ばす
+- **押し出しの無い機械では効かない**：取り消したあと、E の動きを 5 回見てから移動を捨て始める（本家と同じ）。ペンプロッタの G-code では `EXCLUDE_OBJECT` は受け付けるが、描画は続く
 - **本家との違い**：`CENTER`・`POLYGON` が JSON として読めないとき、本家は内部エラーで停止するが、こちらはその命令のエラーだけにする
 - **`[include]`**（`configfile.cpp`）：解析だけあって、ファイルを読む所がつながっていなかった。`set_config_store()` を `load_config()` の前に呼び、printer.cfg と同じ場所から読む。`*`・`?`・`[a-z]` は本家の `glob` と同じで、名前順。`SAVE_CONFIG` は、include したファイルにある項目を本家と同じく断る
 
@@ -542,6 +543,7 @@ ninja -C build/host save_config_test && python3 tools/klipper_ref/compare_save_c
 - 原点復帰のあとも G92 のずれが残っていた。復帰した軸のずれは消し、`SET_GCODE_OFFSET` の分だけ残す
 - `homing_origin` が `SET_GCODE_OFFSET` の値ではなかった。E の座標（M114、`gcode_position`、G2/G3）に M221 の割合が入っていなかった
 - `GET_POSITION` に `kinematic`、`gcode`、`gcode base`、`gcode homing` の行と E を足した
+- 状態の `toolhead.position`、`motion_report` の `live_position` の E と `live_extruder_velocity` が常に 0 だった（2026-12-29、実機での試験で見つけた）
 
 本家との比較：`tools/klipper_ref/cases/slicer.cfg` で 11 ケース（`gcode_offset*`、`retraction*`、`exclude_object*`。本家の試験 `exclude_object.test` の G-code も含む）、`include.cfg` で `kinematics.gcode` が一致する。`compare_save_config.py` も include の 2 ケースを足して 9 ケース一致する。今までの 48 ケースもすべて一致する。
 

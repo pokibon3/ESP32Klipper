@@ -288,7 +288,7 @@ Printer::status_more(const std::string &name, JValue *out)
         o.set("commands", cmds);
     } else if (name == "toolhead" && toolhead_) {
         const double *c = toolhead_->commanded_pos();
-        o.set("position", list4(c, 0.));
+        o.set("position", list4(c, c[3]));
         std::string homed;
         for (int i = 0; i < 3; i++)
             if (limits_[i][0] <= limits_[i][1])
@@ -391,9 +391,9 @@ Printer::status_more(const std::string &name, JValue *out)
                                     : JValue::none());
     } else if (name == "motion_report") {
         PrinterSnapshot s = snapshot();
-        o.set("live_position", list4(s.live_pos, 0.));
+        o.set("live_position", list4(s.live_pos, s.live_pos[3]));
         o.set("live_velocity", num(s.live_velocity));
-        o.set("live_extruder_velocity", num(0.));
+        o.set("live_extruder_velocity", num(s.live_extruder_velocity));
         JList st;
         for (auto &p : steppers_)
             st.push_back(JValue::str(p->name));

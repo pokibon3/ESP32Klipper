@@ -801,7 +801,7 @@ Printer::publish_snapshot(double now)
     s.sd_active = sd.is_active;
     if (toolhead_) {
         const double *c = toolhead_->commanded_pos();
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
             s.live_pos[i] = c[i];
         // motion_report.get_trapq_position()
         if (ready_) {
@@ -816,6 +816,14 @@ Printer::publish_snapshot(double now)
                 s.live_pos[2] = m.start_z + m.z_r * dist;
                 if (rel >= 0. && rel <= m.move_t)
                     s.live_velocity = m.start_v + m.accel * mt;
+            }
+            if (extruder_ && trapq_extract_old(extruder_->tq, &m, 1, 0., pt)) {
+                double rel = pt - m.print_time;
+                double mt = std::max(0., std::min(m.move_t, rel));
+                s.live_pos[3] = m.start_x
+                                + m.x_r * (m.start_v + .5 * m.accel * mt) * mt;
+                if (rel >= 0. && rel <= m.move_t)
+                    s.live_extruder_velocity = m.start_v + m.accel * mt;
             }
         }
     }
