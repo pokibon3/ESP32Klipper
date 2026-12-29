@@ -954,7 +954,9 @@ CYD と同じ配置（一番上の `printer.cfg`、`/gcodes` か一番上の G-c
 
 - 描画中の最低が最初の 2 つで変わらないのは、内部 RAM が足りない間、4KB 以下の確保が PSRAM にあふれていたため。空いた分は、それまであふれていた分で埋まった
 - 描画中の CPU の空きは、対策なし（60 秒間）でコア 0 が 49%、コア 1 が 52%、最後の版（全部）で 44% と 50%。WiFi のタスクは受信コードを外す前が 6%、最後の版が 11%
-- 目標の 40KB には届いていない。次の候補は、serialqueue の送受信の記録（100 件 + 100 件、約 22KB。シャットダウン時の調査用）を減らすこと
+- 表の「描画中の最低」は 0.1 秒ごとに見た値。System タブの `lowest` は起動してからの一瞬の落ち込みも含むので、これより低い。両者は比べられない
+- SKR Pico の実機で名刺を描いたあとの System タブ（2026-12-29、`6bb05e1`）：空き 56K、`lowest` 27K。対策前は 17K と 12K。同じ日に仮想 MCU で全部描いたとき（`0635cc4`）は、0.1 秒ごとの最低が 32.3KB、`lowest` と同じ測り方で 27.5KB で、実機と合う
+- 目標の 40KB には届いていない（`lowest` で見ると、あと 13KB ほど）。次の候補は、serialqueue の送受信の記録（100 件 + 100 件、約 22KB。シャットダウン時の調査用）を減らすこと
 - 設定は `sdkconfig.defaults.esp32s3` にあり、ESP32-S3 の全ボードに効く。実機で動かしたのは ESP32-S3-LCD2.8 だけ（ほかはビルドの確認だけ）
 - 測り方：`sdkconfig.lcd28;sdkconfig.sim;sdkconfig.mem` でビルドし、`tools/sim_bridge.py` でつなぐと、段階ごとの空き、タスクごとのスタックの残りと CPU 負荷が最後に出る（`PLOTTER_MEM_REPORT`）
 
@@ -1070,7 +1072,7 @@ Klipper では、ヒーターの PWM をホストが MCU に送るたびに `max
 | P2 スライサーの G-code をそのまま | `[exclude_object]`、`[firmware_retraction]`（G10/G11）、M73、`[include]`、`SAVE_CONFIG`（PID や Z オフセットの保存） | PrusaSlicer・OrcaSlicer の Klipper 向け設定で書き出した G-code が、手直しなしで印刷できる |
 | P3 ベッドの調整 | `[probe]`、`[bltouch]`、`[safe_z_home]`、Z オフセット、`[bed_mesh]`、`z_tilt` | ベッドメッシュを取って、補正を効かせて印刷できる |
 
-P1 の進み具合（2026-12-20）：温度センサー、ヒーター（PID・ウォーターマーク）、`verify_heater`、`[heater_bed]`・`[heater_generic]`・`[temperature_sensor]`、M104/M109/M140/M190・M105・`TEMPERATURE_WAIT`・`SET_HEATER_TEMPERATURE`・`TURN_OFF_HEATERS`、`min_extrude_temp`、状態（`heaters` など）が済んだ。続いて `PID_CALIBRATE`、`[heater_fan]`、M221、`server.temperature_store` も済んだ。残りは SKR Pico での机上の試験と 20mm キューブ（部品待ち）。P2 は `SAVE_CONFIG`（2026-12-20）、`SET_GCODE_OFFSET`、`[firmware_retraction]`、`[exclude_object]`、`[include]`（2026-12-28）が済み、残りは PrusaSlicer・OrcaSlicer で書き出した G-code での確認。
+P1 の進み具合（2026-12-20）：温度センサー、ヒーター（PID・ウォーターマーク）、`verify_heater`、`[heater_bed]`・`[heater_generic]`・`[temperature_sensor]`、M104/M109/M140/M190・M105・`TEMPERATURE_WAIT`・`SET_HEATER_TEMPERATURE`・`TURN_OFF_HEATERS`、`min_extrude_temp`、状態（`heaters` など）が済んだ。続いて `PID_CALIBRATE`、`[heater_fan]`、M221、`server.temperature_store` も済んだ。残りは SKR Pico での机上の試験と 20mm キューブ（部品待ち）。P2 は `SAVE_CONFIG`（2026-12-20）、`SET_GCODE_OFFSET`、`[firmware_retraction]`、`[exclude_object]`、`[include]`（2026-12-28）が済み、残りは PrusaSlicer・OrcaSlicer で書き出した G-code での確認。基板でも仮想 MCU 相手に動かした（2026-12-29）。
 
 TMC2130・TMC5160・TMC2240（SPI）、`[neopixel]`、delta などの運動学（原点復帰と範囲の判定を Python から移す必要がある）は、必要になったときに足す。
 

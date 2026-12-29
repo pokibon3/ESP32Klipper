@@ -555,6 +555,22 @@ ninja -C build/host slicer_test && ./build/host/slicer_test
 
 容量：AtomS3R のアプリ領域の空きは 7%、CYD は 17%。
 
+### 基板での確認（2026-12-29、ESP32-S3-LCD2.8）
+
+**仮想 MCU**（試験用に `[extruder]`、`[exclude_object]`、`[firmware_retraction]` を足した設定）：
+
+- 2 個のうち 1 個を印刷中に取り消すと、ヘッドはそこへ行かなくなる。次のファイルでは解除される
+- 印刷中の `SET_GCODE_OFFSET Y=30`、一時停止、再開、中止、G10/G11 を含む印刷、移動の失敗後の座標
+- Z の `SET_GCODE_OFFSET` は `homing_origin` の値だけを見た（Z は動かしていない）
+
+**SKR Pico の実機**（pochitron2、いつもの設定。上の 3 つの設定は無い）：
+
+- センサレスの原点復帰、`rect_78x54.gcode`（14.6 秒）、`akbrobot_card.gcode`（137.2 秒、仮想 MCU では 135.7 秒）がエラーなしで完了。動きの途切れ（`stalls`）は 0
+- 紙の上の仕上がりに問題なし
+- 内部 RAM は [design.md](design.md) 10 章
+
+まだ試していないもの：押し出し機のある実機、Z の微調整で実際に Z を動かすこと、実際のスライサーの G-code。
+
 ## 時計とコンソールの時刻（2026-12-29）
 
 基板の時計は 1970 年から始まったままで、`server.gcode_store` はどの行にも読み出したときの時刻を付け、送った命令も「応答」にしていた。
