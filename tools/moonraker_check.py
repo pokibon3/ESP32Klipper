@@ -132,6 +132,22 @@ def main():
     check("server.history.list", {"limit": 50})
     check("server.temperature_store")
     check("printer.gcode.help", show=lambda r: "%d commands" % len(r))
+    # The console: each line has its own time, commands are marked
+    check("printer.gcode.script", {"script": "GET_POSITION"})
+    time.sleep(1.5)
+    check("printer.gcode.script", {"script": "M400"})
+    time.sleep(.5)
+    st = check("server.gcode_store",
+               show=lambda r: "%d lines" % len(r["gcode_store"]))["gcode_store"]
+    cmds = [m for m in st if m["type"] == "command"][-2:]
+    ok = ([m["message"] for m in cmds] == ["GET_POSITION", "M400"]
+          and 1. <= cmds[1]["time"] - cmds[0]["time"] < 5. # (whole seconds)
+          and any(m["type"] == "response" and "toolhead:" in m["message"]
+                  for m in st))
+    failures += not ok
+    print("%-34s %s  board clock - this computer: %.1f s"
+          % ("  times and types", "ok" if ok else "FAIL",
+             cmds[-1]["time"] + .5 - time.time()))
 
     # Upload a file over HTTP, home, print it, watch status updates
     body_file = b"G90\nG1 X20 Y20 F6000\nSET_PIN PIN=LASER VALUE=1\n" \

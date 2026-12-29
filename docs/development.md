@@ -554,3 +554,14 @@ ninja -C build/host slicer_test && ./build/host/slicer_test
 ```
 
 容量：AtomS3R のアプリ領域の空きは 7%、CYD は 17%。
+
+## 時計とコンソールの時刻（2026-12-29）
+
+基板の時計は 1970 年から始まったままで、`server.gcode_store` はどの行にも読み出したときの時刻を付け、送った命令も「応答」にしていた。
+
+- **NTP**（`wifi_setup.cpp`）：WiFi につながったら時計を合わせ、その後は 1 時間ごとに合わせる。menuconfig の `PLOTTER_NTP_SERVER`（既定 `pool.ntp.org`、空なら合わせない）と `PLOTTER_TIMEZONE`（既定 `JST-9`。FAT のファイル日時は現地時刻なので要る）。アクセスポイントだけで使うときは合わない
+- **`server.gcode_store`**：行ごとに起動からの時間を持ち、返すときに日時へ直す。時計が合う前の行も、合ったあとに読めば正しい日時になる。命令と応答を本家と同じく分ける。JSON の数は 10 桁なので日時は 1 秒単位
+- 稼働時間（`system_uptime`）は起動からの時間で計算する。モーターとの通信はもともと `CLOCK_MONOTONIC` なので、時計を合わせても変わらない
+- 確認：`moonraker_check.py`（行ごとの時刻と種別を見る）と、ESP32-S3-LCD2.8 の実機（Mac の時計と一致）。時計が合う前に保存したファイルの日時は 1980 年などのまま
+
+容量：AtomS3R のアプリ領域の空きは 6%、CYD は 17%。

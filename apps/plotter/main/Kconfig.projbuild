@@ -47,6 +47,20 @@ menu "Plotter"
         string "Host name"
         depends on PLOTTER_NETWORK
         default "esp32klipper"
+    config PLOTTER_NTP_SERVER
+        string "NTP server (empty: do not set the clock)"
+        depends on PLOTTER_NETWORK
+        default "pool.ntp.org"
+        help
+            Sets the board's clock once it has joined a network (needs
+            the internet, or a server in the local network).  For the
+            times of files, the print history and Mainsail's console.
+    config PLOTTER_TIMEZONE
+        string "Time zone (POSIX TZ)"
+        depends on PLOTTER_NETWORK
+        default "JST-9"
+        help
+            FAT keeps the files' times in local time.
     config PLOTTER_CYD
         bool "CYD touch screen + microSD card"
         depends on IDF_TARGET_ESP32

@@ -35,6 +35,15 @@ wall_time()
            * 1e-3;
 }
 
+// Not changed when the wall clock is set
+double
+steady_time()
+{
+    return std::chrono::duration<double>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
 std::string
 quote_filename(const std::string &f)
 {
@@ -96,13 +105,13 @@ db_walk(JValue &root, const std::string &key, bool create)
 Moonraker::Moonraker(Printer &p, std::shared_ptr<FileSystem> gcodes,
                      std::shared_ptr<FileSystem> config, Options opt)
     : p_(p), gcodes_(std::move(gcodes)), config_(std::move(config)),
-      opt_(std::move(opt)), start_time_(wall_time())
+      opt_(std::move(opt)), start_time_(steady_time())
 {
     db_ = JValue::make_dict();
     db_load();
     p_.add_response_listener([this](const std::string &m) {
         std::lock_guard<std::mutex> g(lock_);
-        gcode_queue_.push_back(m);
+        gcode_queue_.push_back({m, steady_time(), false});
         if (gcode_queue_.size() > 200)
             gcode_queue_.pop_front();
     });
@@ -477,10 +486,12 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
         JList l;
         {
             std::lock_guard<std::mutex> g(lock_);
+            double offset = wall_time() - steady_time();
             for (const auto &m : gcode_store_)
-                l.push_back(jdict({{"message", jstr(m)},
-                                   {"time", jnum(wall_time())},
-                                   {"type", jstr("response")}}));
+                l.push_back(jdict(
+                    {{"message", jstr(m.message)},
+                     {"time", jnum(m.time + offset)},
+                     {"type", jstr(m.command ? "command" : "response")}}));
         }
         ok(jdict({{"gcode_store", JValue::make_list(std::move(l))}}));
     } else if (method == "server.webcams.list") {
@@ -555,7 +566,7 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
              {"cpu_temp", JValue::none()},
              {"network", JValue::make_dict()},
              {"system_cpu_usage", JValue::make_dict()},
-             {"system_uptime", jnum(now - start_time_)},
+             {"system_uptime", jnum(steady_time() - start_time_)},
              {"system_memory", jdict({{"total", jint((int64_t)(total / 1024))},
                                       {"available", jint((int64_t)(avail / 1024))},
                                       {"used", jint((int64_t)((total - avail) / 1024))}})},
@@ -606,9 +617,7 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
         std::string script = jget_str(params, "script");
         {
             std::lock_guard<std::mutex> g(lock_);
-            gcode_store_.push_back(script);
-            if (gcode_store_.size() > 100)
-                gcode_store_.pop_front();
+            store_gcode({script, steady_time(), true});
         }
         run_gcode(script);
     } else if (method == "printer.gcode.help") {
@@ -899,23 +908,28 @@ Moonraker::dispatch(const std::string &method, const JValue &params, int conn,
  ****************************************************************/
 
 void
+Moonraker::store_gcode(GcodeLine line)
+{
+    gcode_store_.push_back(std::move(line));
+    if (gcode_store_.size() > 100)
+        gcode_store_.pop_front();
+}
+
+void
 Moonraker::tick()
 {
     db_flush();
 
     // G-code responses
-    std::deque<std::string> lines;
+    std::deque<GcodeLine> lines;
     {
         std::lock_guard<std::mutex> g(lock_);
         lines.swap(gcode_queue_);
-        for (const auto &l : lines) {
-            gcode_store_.push_back(l);
-            if (gcode_store_.size() > 100)
-                gcode_store_.pop_front();
-        }
+        for (const auto &l : lines)
+            store_gcode(l);
     }
     for (const auto &l : lines)
-        broadcast("notify_gcode_response", JValue::make_list({jstr(l)}));
+        broadcast("notify_gcode_response", JValue::make_list({jstr(l.message)}));
 
     // Union of the subscribed objects
     std::map<std::string, std::set<std::string>> want; // empty set = all

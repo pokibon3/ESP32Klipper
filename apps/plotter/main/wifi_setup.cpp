@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
@@ -306,6 +307,13 @@ on_event(void *, esp_event_base_t base, int32_t id, void *data)
             ap = ap_on_;
         }
         xEventGroupSetBits(events, 1);
+        static bool ntp_started;
+        if (!ntp_started && strlen(CONFIG_PLOTTER_NTP_SERVER)) {
+            ntp_started = true; // it asks again by itself (every hour)
+            esp_sntp_config_t nc =
+                ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_PLOTTER_NTP_SERVER);
+            esp_netif_sntp_init(&nc);
+        }
         if (ap) {
             esp_timer_stop(close_timer);
             esp_timer_start_once(close_timer, AP_CLOSE_US);
@@ -714,6 +722,8 @@ boot_scan()
 void
 start()
 {
+    setenv("TZ", CONFIG_PLOTTER_TIMEZONE, 1);
+    tzset();
     events = xEventGroupCreate();
     esp_netif_init();
     esp_event_loop_create_default();

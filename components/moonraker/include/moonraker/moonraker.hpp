@@ -126,13 +126,21 @@ private:
     Sender sender_;
     std::mutex lock_; // conns_, gcode_queue_, db_, history_
     std::map<int, Conn> conns_;
-    std::deque<std::string> gcode_queue_, gcode_store_;
+    // server.gcode_store, with the time since start: the wall clock may be
+    // set (NTP) after a line was stored
+    struct GcodeLine {
+        std::string message;
+        double time;
+        bool command;
+    };
+    std::deque<GcodeLine> gcode_queue_, gcode_store_;
+    void store_gcode(GcodeLine line); // lock_ held
     JValue db_;
     bool db_dirty_ = false; // db_ changed, not written yet (lock_)
     std::vector<JValue> history_;
     uint32_t next_job_ = 1;
     std::string last_print_state_, last_klippy_state_;
-    double start_time_;
+    double start_time_; // steady_time()
     // data_store.py: the last temperature_store_size samples of the
     // sensors' temperature / target / power / speed (lock_)
     struct TempSeries {
