@@ -968,7 +968,9 @@ CYD と同じ配置（一番上の `printer.cfg`、`/gcodes` か一番上の G-c
 | 前の版（`3733238`） | 80.9KB | 27.3KB、27.6KB | 36.1KB、36.9KB | 63% / 59% |
 | 2 つとも | 102.2KB | 43.7KB、43.8KB | 51.9KB、53.2KB | 63% / 59% |
 
-全部描いたとき（135.7 秒）も `lowest` は 43.8KB。通信のブロックを PSRAM に移しただけでは 27.6KB のままだった。SKR Pico の実機ではまだ測っていない。
+全部描いたとき（135.7 秒）も `lowest` は 43.8KB。通信のブロックを PSRAM に移しただけでは 27.6KB のままだった。SKR Pico の実機で名刺を描いたあとの System タブでは、`lowest` は 46K（変更前は 27K）で、紙の仕上がりにも問題はなかった。
+
+AtomS3R でも、同じ変更を入れたファームと SKR Pico の実機で確かめた（2026-12-29、標準の `printer.cfg`）。原点復帰、`rect_78x54.gcode`（14.0 秒）、`akbrobot_card.gcode`（137.2 秒）が最後まで通り、動きの途切れ（`stalls`）は 0、エラーもなかった。AtomS3R の RAM の空きはまだ測っていない。
 
 - 設定は `sdkconfig.defaults.esp32s3` にあり、ESP32-S3 の全ボードに効く。実機で動かしたのは ESP32-S3-LCD2.8 だけ（ほかはビルドの確認だけ）
 - 測り方：`sdkconfig.lcd28;sdkconfig.sim;sdkconfig.mem` でビルドし、`tools/sim_bridge.py` でつなぐと、段階ごとの空き、タスクごとのスタックの残りと CPU 負荷が最後に出る（`PLOTTER_MEM_REPORT`）

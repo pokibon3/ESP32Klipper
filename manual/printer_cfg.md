@@ -28,10 +28,10 @@ ESP32Klipper は、Raspberry Pi で動く Klipper のホスト（klippy）を C+
 
 | ファイル | 内容 |
 | --- | --- |
-| `skr_pico_corexy_penplotter.cfg` | 基本の例（SKR Pico + CoreXY、ソレノイドのペン）。ファームの見本 |
-| `atoms3r_printer.cfg` | AtomS3R（pochitron2）用。説明のコメント付き |
-| `lcd28_printer.cfg` | ESP32-S3-LCD2.8（pochitron2）用。`atoms3r_printer.cfg` と同じ内容で、`serial` が Grove J5 |
-| `atoms3r_printer_device.cfg` | AtomS3R 本体で実際に使っている設定の写し |
+| `skr_pico_corexy_penplotter.cfg` | 標準の設定（SKR Pico + CoreXY、ソレノイドのペン。pochitron2 で調整済み。G7・G8 の印刷ボタンの割り当て付き）。ファームの見本。`serial` は AtomS3R 用 |
+| `atoms3r_printer.cfg` | AtomS3R 用。標準の設定と同じ内容 |
+| `lcd28_printer.cfg` | ESP32-S3-LCD2.8 用。標準の設定と同じ内容で、`serial` が Grove J5 |
+| `atoms3r_printer_device.cfg` | 以前 AtomS3R 本体で使っていた設定の写し（2026-12-20） |
 | `fraxinus0pen_penplotter.cfg` | 元にした機体 Fraxinus0pen の本家 Klipper 用の設定 |
 
 ## 3. 書式（本家と同じところ・違うところ）

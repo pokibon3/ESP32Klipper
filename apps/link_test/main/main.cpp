@@ -30,7 +30,7 @@
 #include "ui/plotter_ui.hpp"
 #endif
 
-extern const char cfg_start[] asm("_binary_skr_pico_corexy_penplotter_cfg_start");
+extern const char cfg_start[] asm("_binary_skr_pico_test_cfg_start");
 #ifdef HAVE_PRIVATE_DATA
 extern const char frax_cfg[] asm("_binary_fraxinus0pen_printer_cfg_start");
 extern const char card_gcode[] asm("_binary_card_opt_gcode_start");

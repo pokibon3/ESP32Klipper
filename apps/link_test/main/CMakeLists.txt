@@ -1,5 +1,5 @@
 set(PRIVATE_DATA ${CMAKE_CURRENT_LIST_DIR}/../../../bench/data)
-set(EMBED ${CMAKE_CURRENT_LIST_DIR}/../../../config/skr_pico_corexy_penplotter.cfg)
+set(EMBED ${CMAKE_CURRENT_LIST_DIR}/../../../components/link_tests/skr_pico_test.cfg)
 # M4 macro test data (not published, see README): embedded when present
 if(EXISTS ${PRIVATE_DATA}/fraxinus0pen_printer.cfg
    AND EXISTS ${PRIVATE_DATA}/card_opt.gcode)

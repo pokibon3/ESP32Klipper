@@ -60,7 +60,7 @@ Mac 版の試験は、仮想 MCU を子プロセスとして起動して socketp
 ```sh
 cmake -S host -B build/host -G Ninja && ninja -C build/host
 ./build/host/m2_axis_test                                  # M2：1 軸の往復
-./build/host/m3_square_test config/skr_pico_corexy_penplotter.cfg   # M3
+./build/host/m3_square_test components/link_tests/skr_pico_test.cfg   # M3
 ```
 
 M3 は printer.cfg から本体を組み立て、300mm/s（F18000）で 100mm の正方形を 5 周描く。ペンは各周で上げ下げする。次を確認する。
@@ -106,7 +106,7 @@ ESP-IDF の UART は既定でテキスト用の改行変換（受信 CR→LF、�
 ## M4：原点復帰・マクロ・SD 実行
 
 ```sh
-./build/host/m4_homing_test config/skr_pico_corexy_penplotter.cfg
+./build/host/m4_homing_test components/link_tests/skr_pico_test.cfg
 ./build/host/m4_sdcard_test printer.cfg file.gcode   # 一時停止・再開・中止
 ```
 

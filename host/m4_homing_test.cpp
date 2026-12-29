@@ -25,7 +25,7 @@ int
 main(int argc, char **argv)
 {
     std::string cfgpath = argc > 1 ? argv[1]
-                                   : "config/skr_pico_corexy_penplotter.cfg";
+                                   : "components/link_tests/skr_pico_test.cfg";
     std::string port = argc > 2 ? argv[2] : "sim:build/sim_mcu/sim_mcu";
     std::ifstream f(cfgpath);
     if (!f) {
