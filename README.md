@@ -190,12 +190,12 @@ AtomS3R 用は、Mac か Windows があれば、ビルドせずに書き込め�
 
 #### 1. ファイルをダウンロードする
 
-[Releases（v1.1.1）](https://github.com/pokibon3/ESP32Klipper/releases/tag/v1.1.1) の「Assets」から、どちらかを「ダウンロード」フォルダに保存します。
+[Releases（v1.2.0）](https://github.com/pokibon3/ESP32Klipper/releases/tag/v1.2.0) の「Assets」から、どちらかを「ダウンロード」フォルダに保存します。
 
 | ファイル | 用途 |
 | --- | --- |
-| `esp32klipper-v1.1.1-atoms3r-full.bin` | **初回用**。ファーム、Mainsail、printer.cfg、G-code の例を全部含む。**本体の WiFi 設定とファイルは消える** |
-| `esp32klipper-v1.1.1-atoms3r-app.bin` | **更新用**。ファームだけ。本体の設定とファイルは残る（すでに AtomS3R 版の ESP32Klipper が入っている本体に使う） |
+| `esp32klipper-v1.2.0-atoms3r-full.bin` | **初回用**。ファーム、Mainsail、printer.cfg、G-code の例を全部含む。**本体の WiFi 設定とファイルは消える** |
+| `esp32klipper-v1.2.0-atoms3r-app.bin` | **更新用**。ファームだけ。本体の設定とファイルは残る（すでに AtomS3R 版の ESP32Klipper が入っている本体に使う） |
 
 #### 2. 環境を用意する（最初の 1 回だけ）
 
@@ -243,9 +243,9 @@ AtomS3R を USB ケーブル（充電専用でないもの）でつなぎます�
 ```sh
 cd ~/Downloads
 # 初回
-~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
+~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x0 esp32klipper-v1.2.0-atoms3r-full.bin
 # 更新
-~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+~/esptool/bin/python -m esptool --chip esp32s3 -p /dev/cu.usbmodemXXXX write_flash 0x10000 esp32klipper-v1.2.0-atoms3r-app.bin
 ```
 
 **Windows**
@@ -253,9 +253,9 @@ cd ~/Downloads
 ```powershell
 cd ~\Downloads
 # 初回
-py -m esptool --chip esp32s3 -p COM3 write_flash 0x0 esp32klipper-v1.1.1-atoms3r-full.bin
+py -m esptool --chip esp32s3 -p COM3 write_flash 0x0 esp32klipper-v1.2.0-atoms3r-full.bin
 # 更新
-py -m esptool --chip esp32s3 -p COM3 write_flash 0x10000 esp32klipper-v1.1.1-atoms3r-app.bin
+py -m esptool --chip esp32s3 -p COM3 write_flash 0x10000 esp32klipper-v1.2.0-atoms3r-app.bin
 ```
 
 初回用と更新用では、書き込む位置（`0x0` と `0x10000`）が違います。`Hash of data verified.` と出れば成功です。
@@ -266,6 +266,9 @@ py -m esptool --chip esp32s3 -p COM3 write_flash 0x10000 esp32klipper-v1.1.1-ato
 #### 5. 書き込んだ後
 
 初回は、書き込んだ後に画面の QR コードから WiFi を設定します（下の「WiFi の設定」）。入っている printer.cfg は `config/atoms3r_printer.cfg` です。動かす前に、可動範囲、`rotation_distance`、モータ電流などを自分の機械に合わせて直してください。
+
+- 印刷ボタン（G7・G8）の初期設定は `card_opt.gcode` と `pochitron2_card.gcode` で、どちらも初回用に入っています（元のファイルは [pochitron2](https://github.com/pokibon3/pochitron2) の `gcodes/`）。更新用では本体の printer.cfg とファイルが残ります
+- 初回用を書き込むと、本体のアクセスポイントのパスワードも変わります。前につないだスマホやリモコンは、新しいパスワードでつなぎ直してください
 
 ### ビルドと書き込み
 
@@ -392,6 +395,14 @@ PC とは USB でつなぎます。Mac も Windows も、追加のソフトや�
 - アクセスポイントのチャンネルは家の WiFi と同じになる
 
 **リモコン**：本体のアクセスポイント（名前 `pochitron2`、`http://192.168.4.1`）につないで本体を操作するリモコン（M5StickS3、JC3248W535、ESP32-2432S032C）は、別のリポジトリ [ESP32KlipperRemocon](https://github.com/pokibon3/ESP32KlipperRemocon) に移しました。JC3248W535 と ESP32-2432S032C のリモコンは、このリポジトリのタッチ画面（`components/ui`）とボードの部品（`components/jc3248_board`、`components/cyd_board`）をサブモジュールとして使います。本体側は上のとおり名前を合わせてアクセスポイントを開いたままにします。
+
+ビルド済みファームでは、アクセスポイントの名前が `ESP32Klipper-XXXX` で、WiFi につながると閉じるので、リモコンは最初は本体を見つけられません。次のようにつなぎます。
+
+1. `http://<IP>/wifi` を開き、「Keep this access point open」を押す
+2. 同じページを開き直し、「AP 名前 / pass パスワード」を確かめる
+3. タッチ画面のリモコンの System → WiFi でその名前を選び、パスワードを入れる（保存される）
+
+M5StickS3 のリモコンは名前が `pochitron2` に固定なので、本体を menuconfig の `PLOTTER_AP_NAME="pochitron2"` でビルドするか、リモコンのプログラムの名前を直します。
 
 **アクセスポイントモード**：本体が自分の WiFi（`ESP32Klipper-XXXX`）になり、ルーターなしでスマホや PC をつないで `http://192.168.4.1/` で Mainsail を使えます。
 
