@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Prepares the files of the plotter's storage partition (FAT, /data):
 
-    www/      Mainsail (text files gzip-compressed, served as-is)
+    www/      Mainsail (text files gzip-compressed, served as-is) and the
+              pages given with --page (penplot.html)
     config/   printer.cfg
     gcodes/   gcodes/{square,circle_test,akbrobot_card}.gcode (and files
               given with --gcode)
 
     python3 tools/make_plotter_fs.py [--mainsail build/mainsail]
         [--config config/skr_pico_corexy_penplotter.cfg] [--out build/plotter_fs]
-        [--no-www] [--full] [--gcode FILE ...]
+        [--no-www] [--full] [--gcode FILE ...] [--page FILE ...]
 
 Mainsail's parts a pen plotter never shows (webcam streamers, the bed
 mesh height map, a theme's background picture; about 0.8 MB) are left out
@@ -62,7 +63,17 @@ def main():
                     help="all of Mainsail (webcams, height map, ...)")
     ap.add_argument("--gcode", action="append", default=[],
                     help="extra G-code file for gcodes/")
+    ap.add_argument("--page", action="append", default=[],
+                    help="extra web page for www/, beside Mainsail "
+                         "(penplot.html)")
     a = ap.parse_args()
+    if a.page and a.no_www:
+        ap.error("--page needs www/ (not with --no-www)")
+    for p in a.page:
+        if not os.path.isfile(p):
+            ap.error("--page %s: no such file" % p)
+        if os.path.basename(p).lower() == "index.html":
+            ap.error("--page %s: index.html is Mainsail's own page" % p)
     if os.path.exists(a.out):
         shutil.rmtree(a.out)
     for d in ("www", "config", "gcodes"):
@@ -101,6 +112,13 @@ def main():
                     dst = os.path.join(dst_dir, f)
                     shutil.copy(src, dst)
                 total += os.path.getsize(dst)
+    # Not compressed: the server prefers <name>.gz, which would hide a newer
+    # page uploaded later (root=www)
+    for p in a.page:
+        dst = os.path.join(a.out, "www", os.path.basename(p))
+        shutil.copyfile(p, dst)
+        total += os.path.getsize(dst)
+        print("page: %s" % os.path.basename(p))
     print("%s: www %.1f MB%s" % (a.out, total / 1e6,
                                   " (left out %.1f MB before compression)"
                                   % (left_out / 1e6) if left_out else ""))

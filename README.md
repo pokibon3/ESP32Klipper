@@ -320,6 +320,12 @@ Mainsail の横に Web ページ（pochitron2 の描画アプリ `penplot.html` 
 curl -F "root=www" -F "file=@penplot.html" http://<IP>/server/files/upload
 ```
 
+ストレージごと書き込むと、あとから置いたページは消えます。はじめから入れておくには、イメージを作るときに `--page` で指定します（複数可）。
+
+```sh
+python3 tools/make_plotter_fs.py --config <printer.cfg> --page <PenPlotterApp>/web/pochitron2/penplot.html
+```
+
 menuconfig の `Plotter` で主に設定するもの：WiFi（ESP32-S3 のボード）、MCU のポート（空なら printer.cfg の `[mcu] serial`）、起動時に自動で印刷するファイル、AtomS3R のボタンで印刷するファイル。ボードごとの設定は次のメニューにあります。
 
 | メニュー | 内容 |
